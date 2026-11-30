@@ -26,6 +26,9 @@ omega-inspector verify-capsule bisect.omp
 # 5. Open the embedded local mouse-first HUD (zero external requests, zero trackers)
 omega-inspector ui --port 18510
 # Then open http://127.0.0.1:18510
+
+# 6. Install the pre-commit hook across your local pure-Omega git repos
+sh scripts/install-hooks.sh
 ```
 
 ## Unified Architecture (7 Engines in `< 200 KiB` Pure Seeded `OM-2`)
