@@ -1,0 +1,18 @@
+note Intentionally flawed OM-2 fixture: >6 param slots, nested new, unbounded retry write, global after fn
+fn bad_retry a ulong b ulong c ulong d ulong e ulong f ulong g ulong to ulong
+  arr = new uchar 8 0
+  if gt a ulong 0
+    bad_local = new uchar 4 0
+    while gt a ulong 0
+      w = write 1 arr 0 1
+      a = sub a ulong 1
+    end
+  end
+  ret ulong 0
+end
+
+global late_glob ulong 4
+
+fn main to int
+  ret 0
+end

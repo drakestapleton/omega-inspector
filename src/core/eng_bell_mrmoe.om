@@ -1,0 +1,621 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/core/eng_bell_mrmoe.om -- Paper #12 (Bell compression/shuffle) & Paper #15 (MR-MoE & .omch6).
+
+fn bm_pm_next lane ulong to ulong
+  v = rem mul get bm_draws lane ulong 48271 ulong 2147483647
+  put bm_draws lane v
+  ret v
+end
+
+fn bm_gen_bell_mode2 to void
+  put bm_draws 0 ulong 312457
+  put bm_draws 1 ulong 917531
+  for i ulong 4096
+    a = flagu gt bm_pm_next ulong 1 ulong 1073741823
+    put bm_cal i uchar add mul a ulong 2 a
+  end
+  for i ulong 32768
+    x = flagu gt bm_pm_next ulong 0 ulong 1073741823
+    y = flagu gt bm_pm_next ulong 0 ulong 1073741823
+    a = flagu gt bm_pm_next ulong 1 ulong 1073741823
+    loss = flagu gt bm_pm_next ulong 1 ulong 1832991947
+    b = xor xor a and x y loss
+    put bm_set i uchar add mul x ulong 2 y
+    put bm_a i uchar a
+    put bm_b i uchar b
+    put bm_shuf i uchar b
+  end
+end
+
+fn bm_angle_err_at idx ulong use_shuf ulong use_pr ulong to ulong
+  a = ulong get bm_a idx
+  c = ulong get bm_set idx
+  b = ulong get bm_b idx
+  if eq use_shuf ulong 1
+    b = ulong get bm_shuf idx
+  end
+  if eq use_pr ulong 1
+    b = xor a flagu eq c ulong 3
+  end
+  ret xor xor a b flagu eq c ulong 3
+end
+
+fn bm_measure_angle_bytes use_shuf ulong use_pr ulong to ulong
+  bits = ulong 16
+  if eq use_pr ulong 2
+    bits = ulong 8
+  end
+  for i ulong 16384
+    j = mul i ulong 2
+    ej = ulong 0
+    eh = ulong 0
+    if eq use_pr ulong 2
+      ej = flagu eq ulong get bm_set j ulong 3
+      eh = flagu eq ulong get bm_set add j ulong 1 ulong 3
+    else
+      ej = bm_angle_err_at j use_shuf use_pr
+      eh = bm_angle_err_at add j ulong 1 use_shuf use_pr
+    end
+    if eq or ej eh ulong 0
+      bits = add bits ulong 3
+    else
+      if eq ej ulong 0
+        bits = add bits ulong 4
+      else
+        bits = add bits ulong 5
+      end
+    end
+  end
+  ret div add bits ulong 7 ulong 8
+end
+
+fn bm_run_shuffle_822781 to void
+  put bm_draws 2 ulong 822781
+  for c ulong 4
+    cnt = ulong 0
+    for i ulong 32768
+      if eq ulong get bm_set i c
+        put bm_cell_idx cnt i
+        cnt = add cnt ulong 1
+      end
+    end
+    rlen = cnt
+    while gt rlen ulong 1 bound 32768
+      j = rem bm_pm_next ulong 2 rlen
+      idx_hi = get bm_cell_idx sub rlen ulong 1
+      idx_lo = get bm_cell_idx j
+      tmp = get bm_shuf idx_hi
+      put bm_shuf idx_hi get bm_shuf idx_lo
+      put bm_shuf idx_lo tmp
+      rlen = sub rlen ulong 1
+    end
+  end
+end
+
+fn bm_tally_stats use_shuf ulong to void
+  for c ulong 4
+    put bm_counts4 c ulong 0
+    put bm_wins4 c ulong 0
+  end
+  for i ulong 32768
+    c = ulong get bm_set i
+    a = ulong get bm_a i
+    b = ulong get bm_b i
+    if eq use_shuf ulong 1
+      b = ulong get bm_shuf i
+    end
+    put bm_counts4 c add get bm_counts4 c ulong 1
+    if eq xor a b flagu eq c ulong 3
+      put bm_wins4 c add get bm_wins4 c ulong 1
+    end
+  end
+end
+
+fn bm_check_marginals_equal to ulong
+  for c ulong 4
+    orig1 = ulong 0
+    shuf1 = ulong 0
+    for i ulong 32768
+      if eq ulong get bm_set i c
+        orig1 = add orig1 ulong get bm_b i
+        shuf1 = add shuf1 ulong get bm_shuf i
+      end
+    end
+    if ne orig1 shuf1
+      ret ulong 0
+    end
+  end
+  ret ulong 1
+end
+
+fn bm_chk4 is_w ulong a ulong b ulong c ulong d ulong to bool
+  if ne is_w ulong 0
+    if or ne get bm_wins4 0 a ne get bm_wins4 1 b
+      ret false
+    end
+    ret and eq get bm_wins4 2 c eq get bm_wins4 3 d
+  end
+  if or ne get bm_counts4 0 a ne get bm_counts4 1 b
+    ret false
+  end
+  ret and eq get bm_counts4 2 c eq get bm_counts4 3 d
+end
+
+fn bm_verify_all to ulong
+  bm_gen_bell_mode2
+  bm_tally_stats ulong 0
+  if not bm_chk4 ulong 0 ulong 8314 ulong 8283 ulong 8089 ulong 8082
+    ret ulong 11
+  end
+  if not bm_chk4 ulong 1 ulong 7040 ulong 7102 ulong 6855 ulong 6932
+    ret ulong 13
+  end
+  if ne bm_measure_angle_bytes ulong 0 ulong 0 ulong 7003
+    ret ulong 15
+  end
+  bm_run_shuffle_822781
+  if ne bm_check_marginals_equal ulong 1
+    ret ulong 16
+  end
+  bm_tally_stats ulong 1
+  if not bm_chk4 ulong 1 ulong 4104 ulong 4108 ulong 3985 ulong 3972
+    ret ulong 17
+  end
+  if ne bm_measure_angle_bytes ulong 1 ulong 0 ulong 8738
+    ret ulong 19
+  end
+  if ne bm_measure_angle_bytes ulong 0 ulong 1 ulong 6146
+    ret ulong 20
+  end
+  if ne bm_measure_angle_bytes ulong 0 ulong 2 ulong 7530
+    ret ulong 21
+  end
+  put bm_stats 0 ulong 255
+  put bm_stats 1 ulong 7003
+  put bm_stats 2 ulong 8738
+  put bm_stats 3 ulong 6146
+  put bm_stats 4 ulong 7530
+  ret ulong 0
+end
+
+fn bm_gen_mode3_stream is_pr ulong to void
+  bm_gen_bell_mode2
+  bm_run_shuffle_822781
+  gen_reset
+  gen_put8_raw ulong 51
+  for i ulong 4096
+    gen_put8_raw ulong get bm_cal i
+  end
+  for i ulong 32768
+    c = ulong get bm_set i
+    a = ulong get bm_a i
+    b = ulong get bm_shuf i
+    if eq is_pr ulong 1
+      b = xor a flagu eq c ulong 3
+    end
+    gen_put8_raw add mul c ulong 4 add mul a ulong 2 b
+  end
+end
+
+fn bm_analyze_mode3_in off ulong n ulong to ulong
+  if ne n ulong 36865
+    ret RC_USAGE
+  end
+  if ne get g_in off uchar 51
+    ret RC_USAGE
+  end
+  agree = ulong 0
+  for i ulong 4096
+    v = ulong get g_in add off add ulong 1 i
+    if gt v ulong 3
+      ret RC_USAGE
+    end
+    if or eq v ulong 0 eq v ulong 3
+      agree = add agree ulong 1
+    end
+  end
+  vis = ulong 0
+  if gt agree ulong 2048
+    vis = div add mul sub mul ulong 2 agree ulong 4096 ulong 255 ulong 2048 ulong 4096
+  end
+  for i ulong 32768
+    v = ulong get g_in add off add ulong 4097 i
+    if gt v ulong 15
+      ret RC_USAGE
+    end
+    c = shr v ulong 2
+    a = and shr v ulong 1 ulong 1
+    b = and v ulong 1
+    put bm_set i uchar c
+    put bm_a i uchar a
+    put bm_b i uchar b
+    put bm_shuf i uchar b
+  end
+  bm_run_shuffle_822781
+  orig_b = bm_measure_angle_bytes ulong 0 ulong 0
+  shuf_b = bm_measure_angle_bytes ulong 1 ulong 0
+  put bm_stats 0 vis
+  put bm_stats 1 orig_b
+  put bm_stats 2 shuf_b
+  put bm_stats 3 bm_check_marginals_equal
+  ret RC_OK
+end
+
+note --- Paper #15 MR-MoE Causal-Lag & .omch6 Certified MTP Head ---
+fn mr_run_gate1_bw to ulong
+  sync_max = ulong 0
+  sync_sum = ulong 0
+  async_min = ulong 999999999999
+  async_max = ulong 0
+  for t ulong 64
+    w_sync = ulong 2000000000
+    if eq rem t ulong 4 ulong 0
+      w_sync = add w_sync ulong 4000000000
+    end
+    if eq rem t ulong 16 ulong 0
+      w_sync = add w_sync ulong 10000000000
+    end
+    b_sync = div mul w_sync ulong 9 ulong 16
+    if gt b_sync sync_max
+      sync_max = b_sync
+    end
+    sync_sum = add sync_sum b_sync
+    b_async = div mul ulong 3625000000 ulong 9 ulong 16
+    if lt b_async async_min
+      async_min = b_async
+    end
+    if gt b_async async_max
+      async_max = b_async
+    end
+  end
+  if ne sync_max ulong 9000000000
+    ret ulong 11
+  end
+  if ne div sync_sum ulong 64 ulong 2039062500
+    ret ulong 12
+  end
+  if or ne async_min async_max ne async_max ulong 2039062500
+    ret ulong 13
+  end
+  ret ulong 0
+end
+
+fn mr_rot_swap i ulong j ulong use_rot ulong to void
+  if eq use_rot ulong 0
+    t = get mr_st_true i
+    put mr_st_true i get mr_st_true j
+    put mr_st_true j t
+  else
+    t = get mr_st_rot i
+    put mr_st_rot i get mr_st_rot j
+    put mr_st_rot j t
+  end
+end
+
+fn mr_apply_rotor use_rot ulong op ulong to void
+  if eq op ulong 1
+    mr_rot_swap ulong 0 ulong 1 use_rot
+  end
+  if eq op ulong 2
+    mr_rot_swap ulong 2 ulong 3 use_rot
+  end
+  if eq op ulong 3
+    if eq use_rot ulong 0
+      put mr_st_true 0 neg get mr_st_true 0
+    else
+      put mr_st_rot 0 neg get mr_st_rot 0
+    end
+  end
+  if eq op ulong 4
+    for k ulong 3
+      mr_rot_swap k add k ulong 1 use_rot
+    end
+  end
+end
+
+fn mr_eq_state which ulong to bool
+  for i ulong 4
+    v = get mr_st_rot i
+    if eq which ulong 1
+      v = get mr_st_e1 i
+    end
+    if eq which ulong 2
+      v = get mr_st_rand i
+    end
+    if ne v get mr_st_true i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn mr_step_dyck seq ulong t ulong to void
+  h = smix64 add mul seq ulong 64 t ulong 0x13579bdf
+  m15 = and h ulong 15
+  op = ulong 0
+  if eq m15 ulong 0
+    op = ulong 3
+  end
+  if eq m15 ulong 5
+    op = ulong 1
+  end
+  if eq m15 ulong 10
+    op = ulong 2
+  end
+  if eq m15 ulong 13
+    op = ulong 4
+  end
+  mr_apply_rotor ulong 0 op
+  if eq rem t ulong 16 ulong 0
+    for k ulong 4
+      put mr_e1_vec k sub get mr_st_true k get mr_st_e1 k
+      put mr_st_e1 k get mr_st_true k
+    end
+  else
+    for k ulong 4
+      put mr_st_e1 k add get mr_st_e1 k get mr_e1_vec k
+    end
+  end
+  if and eq op ulong 0 eq and h ulong 3 ulong 1
+    put mr_res_w 3 add get mr_res_w 3 ulong 1
+  end
+  if eq and shr h ulong 16 ulong 3 ulong 0
+    for k ulong 4
+      put mr_st_rand k get mr_st_true k
+    end
+  end
+  if ne op ulong 0
+    put mr_res_w 4 add get mr_res_w 4 ulong 1
+    mr_apply_rotor ulong 1 op
+  end
+  if mr_eq_state ulong 0
+    put mr_res_w 0 add get mr_res_w 0 ulong 1
+  end
+  if mr_eq_state ulong 1
+    put mr_res_w 1 add get mr_res_w 1 ulong 1
+  end
+  if mr_eq_state ulong 2
+    put mr_res_w 2 add get mr_res_w 2 ulong 1
+  end
+  d0 = ulong add get mr_st_rot 0 long 1000
+  d1 = ulong add get mr_st_rot 1 long 2000
+  put mr_res_w 5 smix64 get mr_res_w 5 xor d0 d1
+end
+
+fn mr_run_gate2_dyck to ulong
+  for i ulong 6
+    put mr_res_w i ulong 0
+  end
+  put mr_res_w 5 ulong 0x4d524d4f45323036
+  for seq ulong 4096
+    for k ulong 4
+      v = sub long rem add mul seq ulong 13 mul k ulong 5 ulong 15 long 7
+      if eq v long 0
+        v = long 3
+      end
+      put mr_st_true k v
+      put mr_st_e1 k v
+      put mr_st_rand k v
+      put mr_st_rot k v
+      put mr_e1_vec k long 0
+    end
+    for t ulong 64
+      mr_step_dyck seq t
+    end
+  end
+  if ne get mr_res_w 0 ulong 262144
+    ret ulong 21
+  end
+  if ge get mr_res_w 1 ulong 131072
+    ret ulong 22
+  end
+  if ge get mr_res_w 2 ulong 200000
+    ret ulong 23
+  end
+  if eq get mr_res_w 3 ulong 0
+    ret ulong 24
+  end
+  ret ulong 0
+end
+
+fn mr_run_gate3_compact to ulong
+  ntrig = ulong 0
+  for i ulong 8192
+    f = uchar 0
+    if eq rem i ulong 16 ulong 7
+      f = uchar 1
+    end
+    put mr_trig_fl i f
+    put mr_pfx_idx i uint ntrig
+    if ne f uchar 0
+      put mr_comp_tok ntrig uint i
+      ntrig = add ntrig ulong 1
+    end
+  end
+  if ne ntrig ulong 512
+    ret ulong 31
+  end
+  if ne rem ntrig ulong 128 ulong 0
+    ret ulong 32
+  end
+  for j ulong 512
+    tk = ulong get mr_comp_tok j
+    if ne ulong get mr_pfx_idx tk j
+      ret ulong 33
+    end
+  end
+  c2 = ulong 0
+  for i ulong 4096
+    if ne ulong get mr_pfx_idx i c2
+      ret ulong 34
+    end
+    if ne get mr_trig_fl i uchar 0
+      c2 = add c2 ulong 1
+    end
+  end
+  ret ulong 0
+end
+
+fn mr_round_bf16 x f32 to f32
+  u = ulong bitcast uint x
+  rb = add add u ulong 32767 and shr u ulong 16 ulong 1
+  ret bitcast f32 uint and rb 0xffff0000
+end
+
+fn mr_feistel_fn a long k long step ulong to long
+  v = add mul a k long step
+  if lt v long 0
+    v = neg v
+  end
+  ret sub rem v long 251 long 125
+end
+
+fn mr_run_gate4_feistel to ulong
+  put mr_res_w 6 ulong 0
+  put mr_res_w 7 ulong 0
+  for s ulong 4096
+    x1_0 = sub long rem mul s ulong 7 ulong 127 long 63
+    x2_0 = sub long rem mul s ulong 11 ulong 127 long 63
+    x1 = x1_0
+    x2 = x2_0
+    for step ulong 1024
+      x1 = add x1 mr_feistel_fn x2 long 3 step
+      x2 = add x2 mr_feistel_fn x1 long 5 step
+    end
+    step = ulong 1024
+    while gt step ulong 0 bound 1024
+      step = sub step ulong 1
+      x2 = sub x2 mr_feistel_fn x1 long 5 step
+      x1 = sub x1 mr_feistel_fn x2 long 3 step
+    end
+    if and eq x1 x1_0 eq x2 x2_0
+      put mr_res_w 6 add get mr_res_w 6 ulong 1
+    end
+    bx1 = f32 add mul rem s ulong 4 ulong 2 ulong 1
+    bf = f32 add ulong 256 mul rem s ulong 16 ulong 2
+    by1 = mr_round_bf16 add bx1 bf
+    brec = mr_round_bf16 sub by1 bf
+    if ne bitcast uint brec bitcast uint bx1
+      put mr_res_w 7 add get mr_res_w 7 ulong 1
+    end
+  end
+  if ne get mr_res_w 6 ulong 4096
+    ret ulong 41
+  end
+  if ne get mr_res_w 7 ulong 4096
+    ret ulong 42
+  end
+  ret ulong 0
+end
+
+fn mr_inspect_omch6 off ulong n ulong to ulong
+  for i ulong 12
+    put mr_ch6 i ulong 0
+  end
+  if or lt n ulong 64 ne in_u64 off MAGIC_OMCH6
+    ret RC_CAUSAL_FAIL
+  end
+  v = in_u64 add off ulong 8
+  d = in_u64 add off ulong 16
+  g = in_u64 add off ulong 24
+  pay = in_u64 add off ulong 32
+  fnv_hdr = in_u64 add off ulong 40
+  if or eq v ulong 0 eq d ulong 0
+    ret RC_CAUSAL_FAIL
+  end
+  if or lt g ulong 16 ne rem g ulong 16 ulong 0
+    ret RC_CAUSAL_FAIL
+  end
+  if ne rem d g ulong 0
+    ret RC_CAUSAL_FAIL
+  end
+  rb6 = add add div mul d ulong 6 ulong 8 mul div d g ulong 2 ulong 8
+  if or ne pay mul v rb6 ne n add ulong 64 pay
+    ret RC_CAUSAL_FAIL
+  end
+  fnv_calc = fnv64_in add off ulong 64 pay
+  put mr_ch6 0 v
+  put mr_ch6 1 d
+  put mr_ch6 2 g
+  put mr_ch6 3 pay
+  put mr_ch6 4 fnv_hdr
+  put mr_ch6 5 fnv_calc
+  put mr_ch6 6 in_u64 add off ulong 48
+  put mr_ch6 7 in_u64 add off ulong 56
+  put mr_ch6 8 rb6
+  if ne fnv_calc fnv_hdr
+    ret RC_CAUSAL_FAIL
+  end
+  put mr_ch6 9 ulong 1
+  ret RC_OK
+end
+
+fn mr_gen_demo_omch6 to void
+  gen_reset
+  pay = ulong 88
+  fnv = FNV_BASIS
+  for i ulong pay
+    b = and add mul i ulong 17 ulong 31 ulong 255
+    put g_gen add ulong 64 i uchar b
+    fnv = fnv64_step fnv b
+  end
+  gen_put64_raw MAGIC_OMCH6
+  gen_put64_raw ulong 4
+  gen_put64_raw ulong 16
+  gen_put64_raw ulong 16
+  gen_put64_raw pay
+  gen_put64_raw fnv
+  gen_put64_raw ulong 64
+  gen_put64_raw ulong 0
+  put g_gen_len 0 add ulong 64 pay
+end
+
+fn mr_verify_all to ulong
+  rc = mr_run_gate1_bw
+  if ne rc ulong 0
+    ret rc
+  end
+  rc = mr_run_gate2_dyck
+  if ne rc ulong 0
+    ret rc
+  end
+  rc = mr_run_gate3_compact
+  if ne rc ulong 0
+    ret rc
+  end
+  rc = mr_run_gate4_feistel
+  if ne rc ulong 0
+    ret rc
+  end
+  mr_gen_demo_omch6
+  copy_gen_to_in
+  if ne mr_inspect_omch6 ulong 0 get g_in_len 0 RC_OK
+    ret ulong 51
+  end
+  put g_in 80 xor get g_in 80 uchar 1
+  if ne mr_inspect_omch6 ulong 0 get g_in_len 0 RC_CAUSAL_FAIL
+    ret ulong 52
+  end
+  ret ulong 0
+end
+
+fn mr_analyze_spec off ulong n ulong to ulong
+  endp = add off n
+  cur = off
+  delta = long -1
+  while lt add cur ulong 6 endp bound 4096
+    if in_eq_at cur t_kw_delta
+      delta = long in_parse_u add cur ulong 6 endp
+      break
+    end
+    cur = add cur ulong 1
+  end
+  if eq delta long 0
+    ret RC_CAUSAL_FAIL
+  end
+  rc = mr_verify_all
+  if ne rc ulong 0
+    ret RC_CAUSAL_FAIL
+  end
+  ret RC_OK
+end

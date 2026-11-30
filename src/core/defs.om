@@ -1,0 +1,359 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/core/defs.om -- Shared constants, global arenas, wire offsets, and texts.
+note Compiled first after target/om2 header; zero fn declarations allowed here.
+
+const GF_P              ulong 0xffffffff00000001
+const GF_EPS            ulong 0xffffffff
+const GENESIS_H         ulong 0x4f4d534330310000
+const CAPSULE_LEN       ulong 672
+const HDR_LEN           ulong 32
+const FRAME_LEN         ulong 64
+const NUM_STAGES        ulong 10
+
+const FNV_BASIS         ulong 14695981039346656037
+const FNV_PRIME         ulong 1099511628211
+
+const MAGIC_OMCH6       ulong 0x3130573648434d4f
+const MAGIC_OMINSP      ulong 0x313050534e494d4f
+const MAGIC_OMINSP_END  ulong 0x444550534e494d4f
+const OT_CALIB_DEF      ulong 5714315451691355185
+
+const IN_CAP            ulong 2097152
+const OUT_CAP           ulong 65536
+const GEN_CAP           ulong 131072
+
+const RC_OK             ulong 0
+const RC_USAGE          ulong 2
+const RC_IO             ulong 3
+const RC_CAUSAL_FAIL    ulong 4
+const RC_RESIDUAL_RETRY ulong 5
+const RC_UNSAT_TRAP     ulong 6
+
+const ERR_OK            ulong 0
+const ERR_TAMPER        ulong 61
+const ERR_STAGE_ORDER   ulong 62
+const ERR_NO_NEG_CTRL   ulong 63
+const ERR_LEAN_HYGIENE  ulong 64
+const ERR_CHAIN_BREAK   ulong 65
+const ERR_UNSEALED_PUB  ulong 66
+
+const FMT_UNKNOWN       ulong 0
+const FMT_OMTR01        ulong 1
+const FMT_OMCH6         ulong 2
+const FMT_OMINSP01      ulong 3
+const FMT_OMSC01        ulong 4
+const FMT_CAPS          ulong 5
+const FMT_VERI          ulong 6
+const FMT_CLK_BIN       ulong 7
+const FMT_BELL_M3       ulong 8
+const FMT_JSONL         ulong 9
+const FMT_HTTP          ulong 10
+const FMT_CNF           ulong 11
+const FMT_TSV           ulong 12
+const FMT_OM            ulong 13
+const FMT_POSET         ulong 14
+const FMT_SPEC_BELL     ulong 15
+const FMT_SPEC_LAYERS   ulong 16
+const FMT_SPEC_MRMOE    ulong 17
+
+const ENG_AUTO          ulong 0
+const ENG_CLOCKFREE     ulong 1
+const ENG_BELL          ulong 2
+const ENG_LAYERS        ulong 3
+const ENG_TRACE         ulong 4
+const ENG_MRMOE         ulong 5
+const ENG_POSET         ulong 6
+const ENG_PNP           ulong 7
+
+const CMD_AUTO          ulong 0
+const CMD_INSPECT       ulong 1
+const CMD_SCAN          ulong 2
+const CMD_BISECT        ulong 3
+const CMD_VERIFY_CAP    ulong 4
+const CMD_SELFTEST      ulong 5
+const CMD_GENDEMO       ulong 6
+const CMD_HELP          ulong 7
+const CMD_VERSION       ulong 8
+const CMD_UI            ulong 9
+const CMD_SANDBOX_PROBE ulong 10
+
+const OT_MAX_REC        ulong 2048
+const OT_MAX_REQ        ulong 1024
+const OT_MAX_MDC        ulong 512
+const OT_MAX_JOBS       ulong 32
+
+note --- Core I/O & Framing Buffers ---
+global g_in             uchar 2097152
+global g_in_len         ulong 1
+global g_out            uchar 65536
+global g_out_len        ulong 1
+global g_gen            uchar 131072
+global g_gen_len        ulong 1
+global g_gen_mac        ulong 1
+global g_ing_meta       ulong 16
+global g_cap            uchar 672
+global g_cap_tmp        uchar 672
+global g_cap_sw         ulong 2
+global g_gf_probe       ulong 2
+global g_path           uchar 1024
+global g_path_len       ulong 1
+global g_cap_path       uchar 1024
+global g_cap_path_len   ulong 1
+global g_arg_tmp        uchar 1024
+global g_arg_tmp_len    ulong 1
+global g_cli            ulong 16
+global g_os_stat        uchar 128
+global g_os_poll        uchar 16
+global g_os_env         uchar 128
+global g_http_port      ulong 1
+global g_http_bind      ulong 1
+global g_http_req       uchar 65536
+global g_http_res       uchar 65536
+global g_http_res_len   ulong 1
+global g_cap_hex        uchar 1344
+global g_exec_pkt       uchar 1024
+global g_exec_path      uchar 512
+global g_exec_res       uchar 128
+
+note --- Engine #11 & #13: Clock-Free Controller, WPL & Layers ---
+global cf_cfg           ulong 16
+global cf_rules         ulong 64
+global cf_deps          ulong 4096
+global cf_rates         ulong 4
+global cf_offsets       long 2
+global cf_edges         ulong 4096
+global cf_dist          ulong 4096
+global cf_oldarr        ulong 64
+global cf_observed      ulong 64
+global cf_rewards       ulong 8
+global cf_tries         ulong 8
+global cf_proposed      ulong 4
+global cf_plan          ulong 4
+global cf_actual        ulong 64
+global cf_packet        uchar 128
+global cf_commit        ulong 64
+global cf_masks         ulong 64
+global cf_io_st         ulong 4
+global cf_out_cnt       ulong 1
+global cf_seen128       uchar 128
+global cf_primes20      ulong 20
+global cf_p4_arr        ulong 96
+global cf_h4_rows       ulong 24
+global cf_pet_adj       ulong 10
+global cf_c2_cnt        ulong 8
+global cf_dag_ids       ulong 64
+global cf_dag_st        ulong 4
+global cf_skew_res      long 4
+global cl_vis512        uchar 512
+global cl_dp6           ulong 64
+global cl_dp8           ulong 256
+global cl_res           ulong 8
+
+note --- Engine #12 & #15: Bell Compression & MR-MoE / .omch6 ---
+global bm_draws         ulong 3
+global bm_cal           uchar 4096
+global bm_set           uchar 32768
+global bm_a             uchar 32768
+global bm_b             uchar 32768
+global bm_shuf          uchar 32768
+global bm_cell_idx      ulong 32768
+global bm_counts4       ulong 4
+global bm_wins4         ulong 4
+global bm_stream        uchar 16384
+global bm_cursor        ulong 1
+global bm_stats         ulong 8
+
+global mr_res_w         ulong 16
+global mr_trig_fl       uchar 8192
+global mr_pfx_idx       uint 8192
+global mr_comp_tok      uint 8192
+global mr_st_true       long 4
+global mr_st_e1         long 4
+global mr_st_rand       long 4
+global mr_st_rot        long 4
+global mr_e1_vec        long 4
+global mr_ch6           ulong 12
+
+note --- Engine #14 & #16: OMTR01 Trace, Hall-Cut & MDC ---
+global tr_meta          ulong 8
+global tr_req_seen      uchar 1024
+global tr_req_has_b     uchar 1024
+global tr_req_bkt       ulong 1024
+global tr_req_syma      uchar 1024
+global tr_req_symb      uchar 1024
+global tr_req_hopa      ulong 1024
+global tr_req_hopb      ulong 1024
+global tr_req_para      ulong 1024
+global tr_req_parb      ulong 1024
+global tr_req_arma      uchar 1024
+global tr_req_armb      uchar 1024
+global tr_ord_a         uchar 1024
+global tr_ord_b         uchar 1024
+global tr_ord_shuf      uchar 1024
+global tr_ord_bkt       ulong 1024
+global tr_cbuf          uchar 4096
+global tr_mdc_key       ulong 512
+global tr_mdc_st        ulong 512
+global tr_mdc_cont      ulong 512
+global tr_mdc_req       ulong 512
+global tr_mdc_hop       ulong 512
+global tr_mdc_res       ulong 8
+global tr_dl_hop        ulong 256
+global tr_dl_par        ulong 256
+global tr_hall_mask     ulong 32
+global tr_hall_res      ulong 8
+global tr_row_toks      ulong 4
+global tr_p_state       ulong 4
+global tr_res           long 8
+
+note --- Engine #17: Poset Bisection Planner ---
+global pb_f_vec         ulong 16
+global pb_g_vec         ulong 16
+global pb_lo_vec        ulong 16
+global pb_req_a         ulong 16
+global pb_req_b         ulong 16
+global pb_fwd2          ulong 256
+global pb_bwd2          ulong 256
+global pb_sa_st         ulong 8
+global pb_cur_preds     ulong 16
+global pb_fwd_b         ulong 256
+global pb_bwd_b         ulong 256
+global pb_sb_st         ulong 8
+global pb_perms5        ulong 120
+global pb_sub_buf       ulong 4096
+global pb_plan          ulong 12
+
+note --- Engine #18: Witt Ghost, Zeon Retry, 2-SAT/P10 & .om Scan ---
+global pz_mob_d         long 4096
+global pz_cum_k         long 4096
+global pz_d1_stats      ulong 8
+global pz_g_adj         ulong 12
+global pz_g_cadj        ulong 4
+global pz_zeon_cur      long 64
+global pz_zeon_nxt      long 64
+global pz_mat_a         long 16
+global pz_mat_b         long 16
+global pz_mat_c         long 16
+global pz_g_cnt         ulong 4
+global pz_p10_adj       ulong 10
+global pz_p10_dp        uchar 10240
+global pz_cl_l1         long 64
+global pz_cl_l2         long 64
+global pz_cl_l3         long 64
+global pz_cl_w          ulong 64
+global pz_cnf_meta      ulong 8
+global pz_imp_adj       ulong 24
+global pz_sat_val       ulong 12
+global pz_p_st          ulong 8
+global pz_np_res        long 8
+global pz_scan_fn_h     ulong 256
+global pz_scan_fn_loc   ulong 256
+global pz_scan_fn_ps    ulong 256
+global pz_scan_fn_side  ulong 256
+global pz_scan_edge_u   ulong 1024
+global pz_scan_edge_v   ulong 1024
+global pz_scan_st       ulong 24
+global pz_scan_line     uchar 512
+global pz_scan_tok      uchar 128
+
+note --- Shared Texts ---
+text t_ver      "omega-inspector 1.0.0 (pure OM-2)\n"
+text t_err_pre  "{\"rc\":"
+text t_help     "omega-inspector (pure OM-2)\nUsage: inspect|scan|bisect|verify-capsule|ui|--self-test|--gen-demo <name> [file|-] [--json|--binary|--strict|--engine <e>|--capsule-out <p>|--sandbox|--execpure|--auto-apply|--port <n>|--bind <ip>]\n"
+text t_ui_m1    "omega-inspector ui: local HUD requires M2 @ng/Linux socket target (not supported in M1 CLI build)\n"
+text t_omtr01   "OMTR01"
+text t_omtred   "OMTRED"
+text t_omsc01   "OMSC01"
+text t_caps     "CAPS"
+text t_veri     "VERI"
+
+text t_st_hdr   "OMEGA_INSPECTOR_SELFTEST\n"
+text t_st_tbl   "  e11_clockfree PASS\n|  e12_bell PASS\n|  e13_layers PASS\n|  e14_16_trace_hall PASS\n|  e15_mrmoe PASS\n|  e17_poset_bisect PASS\n|  e18_pnp_zeon PASS\n|  omsc01_capsule PASS 672B rc=61..66\n|"
+text t_st_ok    "OMEGA_INSPECTOR_SELFTEST: PASS (8/8)\n"
+text t_st_fail  "OMEGA_INSPECTOR_SELFTEST: FAIL step="
+
+text t_fl_h1    "-h"
+text t_fl_h2    "--help"
+text t_fl_dash  "-"
+text t_fl_tbl   "--json|--binary|--strict|--sandbox|--execpure|--auto-apply|--engine|--capsule-out|--gen-demo|--port|--bind|"
+
+text t_fmt_tbl  "unknown|omtr01|omch6|ominsp01|omsc01|unknown|unknown|clk_bin|bell_m3|jsonl|http|dimacs_cnf|tsv|om_source|poset|spec_bell|spec_layers|spec_mrmoe|"
+text t_eng_tbl  "auto|clockfree|bell|layers|trace|mrmoe|poset|pnp|"
+text t_cmd_tbl  "auto|inspect|scan|bisect|verify-capsule|--self-test|gendemo|help|--version|ui|--sandbox-probe|"
+text t_dm_tbl   "coupled|ramp|drop|retry|mdc|cycle|hall|"
+text t_cf_p2    "!%%'+'139mu"
+text t_en_pos   "poset"
+text t_en_pnp   "pnp"
+
+text t_v_pass   "PASS"
+text t_verd_tbl "PASS|FAIL|CLEAN|COUPLED_BUG|SHARED_LOAD_SPIKE|DEADLOCK_CYCLE|HALL_UNSAT|ZEON_RETRY_TRAP|SAT_CERTIFIED|UNSAT_CONL_CYCLE|TRUE_PER_REQUEST_COUPLING|FALSE_ALARM_CONFOUNDED_LOAD|ENTROPY_TRAP_AVOIDED|BISECT_PLAN_READY|ACAUSAL_LAG_REFUSED|SKEW_CONFLICT|RESIDUAL_MISMATCH|WIRE_OR_MAC_ERROR|"
+
+text t_kw_om2   "om2"
+text t_kw_note  "note"
+text t_kw_fn    "fn"
+text t_kw_end   "end"
+text t_kw_new   "new"
+text t_kw_view  "view"
+text t_kw_edit  "edit"
+text t_kw_ctrl  "while|for|if|"
+text t_kw_scfl  "bound|get|and|or|xor|"
+text t_kw_sides "write|fopen|send|fork|execprog|execpure|"
+text t_kw_decls "global|text|const|struct|layout|"
+text t_om_kw    "om2|note|fn|global|text|const|struct|layout|target|"
+text t_http_m   "GET |POST |PUT |DELETE |HEAD |PATCH |OPTIONS |"
+text t_kw_reqid "req_id"
+text t_kw_hop   "hop"
+text t_kw_par   "parent"
+text t_kw_tlo   "t_lo"
+text t_kw_thi   "t_hi"
+text t_kw_rtry  "\"retry\":true"
+text t_kw_nidm  "\"idempotent\":false"
+text t_kw_mode  "MODE="
+text t_kw_stat2 "STATES="
+text t_kw_delta "DELTA="
+text t_kw_npos  "N="
+text t_kw_lockj "{\"omega_bisect_lock\":{\"u\":"
+text t_kw_lockv ",\"v\":"
+text t_kw_locke "}}\n"
+text t_kw_geth  "GET "
+text t_kw_post  "POST "
+
+text t_jk_tool  "tool"
+text t_jk_cmd   "command"
+text t_jk_fmt   "format"
+text t_jk_eng   "engine"
+text t_jk_rc    "rc"
+text t_jk_verd  "verdict"
+text t_jk_trap  "shannon_trap_avoided"
+text t_jk_aap   "auto_applied"
+text t_jk_sbx   "sandbox"
+text t_jk_capb  "capsule_bytes"
+text t_jk_x0    "omh08_x0"
+text t_jk_root  "root_digest"
+text t_jk_fplan "fix_plan"
+text t_jk_bytes "bytes"
+text t_jk_caphx "capsule_hex"
+text t_jk_stat  "status"
+text t_jk_fnv   "fnv64"
+text t_jk_sat   "sat"
+text t_jk_cycf  "cycle_found"
+text t_jk_skcf  "skew_conflict"
+text t_scan_k   "functions|edges|max_regs|reg_warn|reg_over|param_over6|decl_after_fn|nested_new|long_ident|eager_bounds|unbounded_while|witt_xor_guard|call_cycles|zeon_retry_trap|"
+text t_scan_i   "01@9:8567;<=>?"
+text t_bis_k    "n|linear_extensions|probe_u|probe_v|c_lt|c_gt|minimax_depth|best_split|lock_u|lock_v|shard_a|shard_b|"
+text t_bis_i    "012345672345"
+text t_tr_k     "records|joined|drops|mdc_found|deadlock_hop|hall_jobs|hall_slots|hall_mask|vis|packed|coupled_bytes|shuf_bytes|blowup_permille|cause|"
+text t_body_k   "events|agree_orig|agree_shuf|orig_bytes|shuf_bytes|delta_bytes|V|D|G|payload_bytes|vis|orig_bytes|shuf_bytes|ops_processed|outputs_emitted|nodes|edges|skew_lo|skew_hi|vars|clauses|max_width|sat_count|witt_ghost|functions|max_regs|zeon_retry_trap|n|linear_extensions|"
+text t_fp_lock  "lock_causal_edge"
+text t_fp_none  "no_ambiguous_edges"
+text t_jv_tamp  "ERR_TAMPER"
+text t_jv_tool  "omega-inspector"
+text t_jv_insp  "inspect"
+text t_jv_scan  "scan"
+text t_jv_bis   "bisect"
+text t_jv_vcap  "verify-capsule"
+text t_jv_ro    "read_only"
+text t_jv_exp   "execpure"
+text t_demo_cnf "1 2 3\n-1 -2 3\n1 -2 -3\n-1 2 -3\n"
+text t_demo_pos "{\"req_id\":0,\"t_lo\":-48,\"t_hi\":-40}\n{\"req_id\":1,\"parent\":0}\n{\"req_id\":2}\n{\"req_id\":3,\"parent\":0}\n{\"req_id\":3,\"parent\":2}\n{\"req_id\":4,\"parent\":2}\n"
+

@@ -1,0 +1,112 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note tests/unit/test_codec_ingest.om -- Pure-OM-2 unit test for codec & ingest router.
+
+text t_ut_notecol "note: test comment\n1 2 0\n"
+
+fn ut_set_in s view uchar * to ulong
+  n = len s
+  for i ulong n bound 4096
+    put g_in i get s i
+  end
+  put g_in_len 0 n
+  ret n
+end
+
+fn main to int
+  note 1. Goldilocks F_p identities
+  p1 = sub GF_P ulong 1
+  if ne gf_add p1 ulong 2 ulong 1
+    ret 11
+  end
+  if ne gf_mul p1 p1 ulong 1
+    ret 12
+  end
+  if ne gf_mul 0x243f6a8885a308d3 ulong 0 ulong 0
+    ret 13
+  end
+  if ne gf_mul 0x243f6a8885a308d3 ulong 1 0x243f6a8885a308d3
+    ret 14
+  end
+
+  note 2. smix64 vs tr_mix64 disambiguation
+  if eq smix64 ulong 1 ulong 2 tr_mix64 ulong 1 ulong 2
+    ret 15
+  end
+
+  note 3. OMINSP01 wrap + verify + 1-bit tamper
+  n = ut_set_in t_demo_cnf
+  if ne insp_gen_wrap_in ulong 0 n shl ulong 1 ENG_PNP ulong 1 RC_OK
+    ret 16
+  end
+  copy_gen_to_in
+  if ne ing_detect_format ulong 0 get g_in_len 0 FMT_OMINSP01
+    ret 17
+  end
+  if ne ing_validate_ominsp01 ulong 0 get g_in_len 0 RC_OK
+    ret 18
+  end
+  if ne get g_ing_meta 2 n
+    ret 19
+  end
+  if ne ing_detect_format get g_ing_meta 1 get g_ing_meta 2 FMT_CNF
+    ret 20
+  end
+  put g_in 33 xor get g_in 33 uchar 1
+  if ne ing_validate_ominsp01 ulong 0 get g_in_len 0 RC_CAUSAL_FAIL
+    ret 21
+  end
+
+  note 4. Format detection across OMTR01, OMCH6, OMSC01, CLK_BIN, BELL_M3, JSONL, HTTP, OM
+  tr_gen_demo ulong 0
+  copy_gen_to_in
+  if ne ing_detect_format ulong 0 get g_in_len 0 FMT_OMTR01
+    ret 22
+  end
+  mr_gen_demo_omch6
+  copy_gen_to_in
+  if ne ing_detect_format ulong 0 get g_in_len 0 FMT_OMCH6
+    ret 23
+  end
+  cap_build_inaugural
+  for i ulong CAPSULE_LEN
+    put g_in i get g_cap i
+  end
+  if ne ing_detect_format ulong 0 CAPSULE_LEN FMT_OMSC01
+    ret 24
+  end
+  cf_gen_demo_bin
+  copy_gen_to_in
+  if ne ing_detect_format ulong 0 get g_in_len 0 FMT_CLK_BIN
+    ret 25
+  end
+  bm_gen_mode3_stream ulong 0
+  copy_gen_to_in
+  if ne ing_detect_format ulong 0 get g_in_len 0 FMT_BELL_M3
+    ret 26
+  end
+  n = ut_set_in t_demo_pos
+  if ne ing_detect_format ulong 0 n FMT_JSONL
+    ret 27
+  end
+  n = ut_set_in t_kw_geth
+  if ne ing_detect_format ulong 0 n FMT_HTTP
+    ret 28
+  end
+  n = ut_set_in t_kw_om2
+  if ne ing_detect_format ulong 0 n FMT_OM
+    ret 29
+  end
+  note Regression: "note:" is not .om_source; truncated BELL_M3 is FMT_UNKNOWN
+  n = ut_set_in t_ut_notecol
+  if eq ing_detect_format ulong 0 n FMT_OM
+    ret 30
+  end
+  put g_in 0 uchar 51
+  for i ulong 36863
+    put g_in add i ulong 1 uchar 0
+  end
+  if ne ing_detect_format ulong 0 ulong 36864 FMT_UNKNOWN
+    ret 31
+  end
+  ret 0
+end

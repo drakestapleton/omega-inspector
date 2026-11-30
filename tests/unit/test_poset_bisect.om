@@ -1,0 +1,124 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note tests/unit/test_poset_bisect.om -- Pure-OM-2 unit test for Paper #17 Poset Bisect engine.
+
+fn main to int
+  rc = pb_verify_all
+  if ne rc ulong 0
+    ret int rc
+  end
+  n = pb_load_g5_preds
+  if ne n ulong 5
+    ret 91
+  end
+  if ne pb_plan_bisect n RC_OK
+    ret 92
+  end
+  if ne get pb_plan 1 ulong 16
+    ret 93
+  end
+  if or ne get pb_plan 2 ulong 0 ne get pb_plan 3 ulong 2
+    ret 94
+  end
+  if or ne get pb_plan 4 ulong 8 ne get pb_plan 5 ulong 8
+    ret 95
+  end
+  if or ne get pb_plan 6 ulong 4 ne get pb_plan 7 ulong 8
+    ret 96
+  end
+  if ne get pb_plan 8 ulong 1
+    ret 97
+  end
+
+  note Regression 1: 3-node antichain (n=3, e=6, minimax_depth=3, best_split=3)
+  for i ulong 8
+    put pb_cur_preds i ulong 0
+  end
+  if ne pb_plan_bisect ulong 3 RC_OK
+    ret 98
+  end
+  if or ne get pb_plan 1 ulong 6 ne get pb_plan 6 ulong 3
+    ret 99
+  end
+  if ne get pb_plan 7 ulong 3
+    ret 100
+  end
+
+  note Regression 2: 4-node antichain (n=4, e=24, minimax_depth=5)
+  if ne pb_plan_bisect ulong 4 RC_OK
+    ret 101
+  end
+  if or ne get pb_plan 1 ulong 24 ne get pb_plan 6 ulong 5
+    ret 102
+  end
+
+  note Regression 3: 4-node diamond (n=4, e=2, c_lt=1, c_gt=1, minimax_depth=1, best_split=1)
+  put pb_cur_preds 1 ulong 1
+  put pb_cur_preds 2 ulong 1
+  put pb_cur_preds 3 ulong 6
+  if ne pb_plan_bisect ulong 4 RC_OK
+    ret 103
+  end
+  if or ne get pb_plan 1 ulong 2 or ne get pb_plan 6 ulong 1 ne get pb_plan 7 ulong 1
+    ret 104
+  end
+
+  note Regression 4: 4-node 2+2 (0->1, 2->3: e=6, c_lt=3, c_gt=3, minimax_depth=3, best_split=3)
+  put pb_cur_preds 1 ulong 1
+  put pb_cur_preds 2 ulong 0
+  put pb_cur_preds 3 ulong 4
+  if ne pb_plan_bisect ulong 4 RC_OK
+    ret 105
+  end
+  if or ne get pb_plan 1 ulong 6 or ne get pb_plan 6 ulong 3 ne get pb_plan 7 ulong 3
+    ret 106
+  end
+
+  note Regression 5: 5-node empty antichain (n=5, e=120, minimax_depth=7)
+  for i ulong 8
+    put pb_cur_preds i ulong 0
+  end
+  if ne pb_plan_bisect ulong 5 RC_OK
+    ret 107
+  end
+  if or ne get pb_plan 1 ulong 120 ne get pb_plan 6 ulong 7
+    ret 108
+  end
+
+  note Regression 6: 5-node e=15 poset [(0,1),(0,3),(1,3),(2,3)] -> minimax_depth=4
+  put pb_cur_preds 1 ulong 1
+  put pb_cur_preds 3 ulong 7
+  if ne pb_plan_bisect ulong 5 RC_OK
+    ret 109
+  end
+  if or ne get pb_plan 1 ulong 15 ne get pb_plan 6 ulong 4
+    ret 110
+  end
+
+  note Regression 7: pb_load_poset_from_trace checks tr_req_parb
+  for r ulong 16
+    put tr_req_seen r uchar 0
+    put tr_req_has_b r uchar 0
+    put tr_req_parb r ulong 0
+  end
+  put tr_meta 0 ulong 4
+  for r ulong 4
+    put tr_req_seen r uchar 1
+    put tr_req_has_b r uchar 1
+    put tr_req_hopa r add ulong 10 r
+    put tr_req_hopb r add ulong 20 r
+  end
+  put tr_req_parb 1 ulong 10
+  put tr_req_parb 2 ulong 10
+  put tr_req_parb 3 ulong 21
+  pn = pb_load_poset_from_trace
+  if ne pn ulong 4
+    ret 111
+  end
+  if ne pb_plan_bisect pn RC_OK
+    ret 112
+  end
+  if ne get pb_plan 1 ulong 3
+    ret 113
+  end
+  ret 0
+end

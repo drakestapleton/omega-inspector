@@ -1,0 +1,2 @@
+GET /v1/models req_id=1 t_lo=-10 t_hi=10 status=200
+POST /v1/chat/completions req_id=2 parent=1 t_lo=-5 t_hi=5 status=200

@@ -1,0 +1,319 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/core/ingest.om -- Dual-world auto-detecting magic-header router and OMINSP01 framing.
+
+fn insp_mac is_gen ulong off ulong n ulong to ulong
+  acc = ulong 1469598103934665603
+  i = ulong 0
+  while lt i n bound 2097152
+    b = ulong 0
+    if ne is_gen ulong 0
+      b = ulong get g_gen i
+    else
+      b = ulong get g_in add off i
+    end
+    acc = tr_mix64 acc b
+    i = add i ulong 1
+  end
+  ret acc
+end
+
+fn insp_gen_wrap_in pay_off ulong pay_len ulong mask ulong flags ulong to ulong
+  if gt add pay_len ulong 48 GEN_CAP
+    ret RC_USAGE
+  end
+  gen_reset
+  gen_put64_raw MAGIC_OMINSP
+  gen_put16_raw ulong 1
+  gen_put16_raw mask
+  gen_put32_raw flags
+  gen_put64_raw pay_len
+  dig = fnv64_in pay_off pay_len
+  gen_put64_raw dig
+  i = ulong 0
+  while lt i pay_len bound 131072
+    gen_put8_raw ulong get g_in add pay_off i
+    i = add i ulong 1
+  end
+  mac = insp_mac ulong 1 ulong 0 add ulong 32 pay_len
+  gen_put64_raw MAGIC_OMINSP_END
+  gen_put64_raw mac
+  ret RC_OK
+end
+
+fn ing_validate_ominsp01 off ulong n ulong to ulong
+  if lt n ulong 48
+    ret RC_CAUSAL_FAIL
+  end
+  if ne in_u64 off MAGIC_OMINSP
+    ret RC_CAUSAL_FAIL
+  end
+  ver = in_u16 add off ulong 8
+  if ne ver ulong 1
+    ret RC_CAUSAL_FAIL
+  end
+  pay_len = in_u64 add off ulong 16
+  if gt pay_len IN_CAP
+    ret RC_CAUSAL_FAIL
+  end
+  if ne add add ulong 32 pay_len ulong 16 n
+    ret RC_CAUSAL_FAIL
+  end
+  pay_off = add off ulong 32
+  dig = fnv64_in pay_off pay_len
+  if ne dig in_u64 add off ulong 24
+    ret RC_CAUSAL_FAIL
+  end
+  trl_off = add pay_off pay_len
+  if ne in_u64 trl_off MAGIC_OMINSP_END
+    ret RC_CAUSAL_FAIL
+  end
+  mac_in = in_u64 add trl_off ulong 8
+  mac_ok = insp_mac ulong 0 off add ulong 32 pay_len
+  if ne mac_in mac_ok
+    ret RC_CAUSAL_FAIL
+  end
+  put g_ing_meta 1 pay_off
+  put g_ing_meta 2 pay_len
+  put g_ing_meta 3 in_u16 add off ulong 10
+  put g_ing_meta 4 in_u32 add off ulong 12
+  put g_ing_meta 5 dig
+  ret RC_OK
+end
+
+fn ing_has_ctrl off ulong n ulong to bool
+  lim = n
+  if gt lim ulong 512
+    lim = ulong 512
+  end
+  i = ulong 0
+  while lt i lim bound 512
+    c = get g_in add off i
+    if or lt c uchar 9 eq c uchar 255
+      ret true
+    end
+    i = add i ulong 1
+  end
+  ret false
+end
+
+fn ing_in_tbl off ulong end_off ulong tbl view uchar * need_del ulong to bool
+  pos = ulong 0
+  ok = ulong 1
+  n = len tbl
+  for i ulong n bound 128
+    c = get tbl i
+    if eq c uchar 124
+      if eq ok ulong 1
+        if eq need_del ulong 0
+          ret true
+        end
+        nx = add off pos
+        if ge nx end_off
+          ret true
+        end
+        ch = get g_in nx
+        if or eq ch uchar 32 eq ch uchar 9
+          ret true
+        end
+        if or eq ch uchar 10 eq ch uchar 13
+          ret true
+        end
+      end
+      pos = ulong 0
+      ok = ulong 1
+    else
+      p = add off pos
+      if ge p end_off
+        ok = ulong 0
+      else
+        if ne get g_in p c
+          ok = ulong 0
+        end
+      end
+      pos = add pos ulong 1
+    end
+  end
+  ret false
+end
+
+fn ing_scan_tsv_or_cnf p ulong end_off ulong to ulong
+  cur = p
+  toks = ulong 0
+  in_tok = ulong 0
+  flags = ulong 1
+  lim = end_off
+  if gt sub end_off p ulong 4000
+    lim = add p ulong 4000
+  end
+  while lt cur lim bound 4096
+    ch = get g_in cur
+    if eq ch uchar 10
+      if gt toks ulong 0
+        break
+      end
+      in_tok = ulong 0
+    else
+      if and eq toks ulong 0 or eq ch uchar 35 or eq ch uchar 99 eq ch uchar 112
+        ret FMT_CNF
+      end
+      if eq ch uchar 9
+        flags = or flags ulong 2
+      end
+      if eq and flags ulong 2 ulong 0
+        if or eq ch uchar 45 and ge ch uchar 50 le ch uchar 57
+          ret FMT_CNF
+        end
+      end
+      if or or eq ch uchar 32 eq ch uchar 9 or eq ch uchar 13 eq ch uchar 44
+        in_tok = ulong 0
+      else
+        if eq in_tok ulong 0
+          toks = add toks ulong 1
+          in_tok = ulong 1
+        else
+          flags = and flags ulong 2
+        end
+        if and ne ch uchar 48 ne ch uchar 49
+          flags = and flags ulong 2
+        end
+      end
+    end
+    cur = add cur ulong 1
+  end
+  if or ne and flags ulong 2 ulong 0 and eq and flags ulong 1 ulong 1 eq toks ulong 4
+    ret FMT_TSV
+  end
+  if gt toks ulong 0
+    ret FMT_CNF
+  end
+  ret FMT_UNKNOWN
+end
+
+fn ing_detect_spec p ulong end_off ulong to ulong
+  cur = p
+  lim = end_off
+  if gt sub end_off p ulong 2000
+    lim = add p ulong 2000
+  end
+  while lt cur lim bound 2048
+    ch = get g_in cur
+    if or eq ch uchar 32 or eq ch uchar 9 or eq ch uchar 10 eq ch uchar 13
+      cur = add cur ulong 1
+    else
+      if eq ch uchar 35
+        while and lt cur lim ne get g_in cur uchar 10 bound 2048
+          cur = add cur ulong 1
+        end
+      else
+        if in_eq_at cur t_kw_mode
+          ret FMT_SPEC_BELL
+        end
+        if in_eq_at cur t_kw_stat2
+          ret FMT_SPEC_LAYERS
+        end
+        if in_eq_at cur t_kw_delta
+          ret FMT_SPEC_MRMOE
+        end
+        if in_eq_at cur t_kw_npos
+          ret FMT_POSET
+        end
+        if lt add cur ulong 2 lim
+          if eq get g_in add cur ulong 1 uchar 60
+            c0 = get g_in cur
+            c2 = get g_in add cur ulong 2
+            if and ge c0 uchar 48 le c0 uchar 57
+              if and ge c2 uchar 48 le c2 uchar 57
+                ret FMT_POSET
+              end
+            end
+          end
+        end
+        ret FMT_UNKNOWN
+      end
+    end
+  end
+  ret FMT_UNKNOWN
+end
+
+fn ing_detect_format off ulong n ulong to ulong
+  if eq n ulong 0
+    ret FMT_UNKNOWN
+  end
+  if ge n ulong 6
+    if in_eq_at off t_omtr01
+      ret FMT_OMTR01
+    end
+    if ge n ulong 72
+      if in_eq_at sub add off n ulong 24 t_omtred
+        ret FMT_OMTR01
+      end
+    end
+    if in_eq_at off t_omsc01
+      ret FMT_OMSC01
+    end
+  end
+  if ge n ulong 8
+    m64 = in_u64 off
+    if eq m64 MAGIC_OMCH6
+      ret FMT_OMCH6
+    end
+    if eq m64 MAGIC_OMINSP
+      ret FMT_OMINSP01
+    end
+  end
+  if ge n ulong 4
+    if in_eq_at off t_caps
+      if or eq n ulong 4 eq n ulong 5
+        ret FMT_CAPS
+      end
+    end
+    if in_eq_at off t_veri
+      ret FMT_VERI
+    end
+  end
+  if and eq get g_in off uchar 51 eq n ulong 36865
+    ret FMT_BELL_M3
+  end
+  if and ge n ulong 8 eq rem n ulong 4 ulong 0
+    w0 = in_u32 off
+    w1 = in_u32 add off ulong 4
+    if and eq w0 ulong 1 and ge w1 ulong 2 le w1 ulong 64
+      if ing_has_ctrl off n
+        ret FMT_CLK_BIN
+      end
+    end
+  end
+  if and eq get g_in off uchar 51 eq n ulong 36864
+    ret FMT_UNKNOWN
+  end
+  if ing_has_ctrl off n
+    ret FMT_UNKNOWN
+  end
+  end_off = add off n
+  p = off
+  while lt p end_off bound 2097152
+    c = get g_in p
+    if and ne c uchar 32 and ne c uchar 9 and ne c uchar 10 ne c uchar 13
+      break
+    end
+    p = add p ulong 1
+  end
+  if ge p end_off
+    ret FMT_UNKNOWN
+  end
+  if ing_in_tbl p end_off t_om_kw ulong 1
+    ret FMT_OM
+  end
+  c = get g_in p
+  if or eq c uchar 123 eq c uchar 91
+    ret FMT_JSONL
+  end
+  if ing_in_tbl p add p ulong 16 t_http_m ulong 0
+    ret FMT_HTTP
+  end
+  m64 = ing_detect_spec p end_off
+  if ne m64 FMT_UNKNOWN
+    ret m64
+  end
+  ret ing_scan_tsv_or_cnf p end_off
+end

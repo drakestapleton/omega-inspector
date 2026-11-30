@@ -1,0 +1,1124 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/core/eng_pnp_zeon.om -- Paper #18 (Witt ghosts, cumulants, Zeon retry, 2-SAT, P10, CNF, .om scan).
+
+fn pz_mobius_transform n_vars ulong to void
+  sz = shl ulong 1 n_vars
+  for i ulong n_vars bound 12
+    bit = shl ulong 1 i
+    for m ulong sz bound 4096
+      if ne and m bit ulong 0
+        vm = get pz_mob_d m
+        vp = get pz_mob_d xor m bit
+        put pz_mob_d m sub vm vp
+      end
+    end
+  end
+end
+
+fn pz_cum_step_t t ulong to void
+  hb = ulong 0
+  x = t
+  while gt x ulong 1 bound 16
+    x = shr x ulong 1
+    hb = add hb ulong 1
+  end
+  hbit = shl ulong 1 hb
+  acc = get pz_mob_d t
+  subm = and sub t ulong 1 t
+  while gt subm ulong 0 bound 4096
+    if ne and subm hbit ulong 0
+      acc = sub acc mul get pz_cum_k subm get pz_mob_d xor t subm
+    end
+    subm = and sub subm ulong 1 t
+  end
+  put pz_cum_k t acc
+end
+
+fn pz_run_cumulants n_vars ulong to void
+  pz_mobius_transform n_vars
+  sz = shl ulong 1 n_vars
+  put pz_cum_k 0 long 0
+  for t ulong sz bound 4096
+    if gt t ulong 0
+      pz_cum_step_t t
+    end
+  end
+end
+
+fn pz_run_demo1_calc to void
+  for m ulong 16
+    a = and and m ulong 1 and shr m ulong 1 ulong 1
+    b = and and shr m ulong 2 ulong 1 and shr m ulong 3 ulong 1
+    put pz_mob_d m long xor a b
+  end
+  pz_mobius_transform ulong 4
+  put pz_d1_stats 0 bitcast ulong get pz_mob_d 3
+  put pz_d1_stats 1 bitcast ulong get pz_mob_d 12
+  put pz_d1_stats 2 bitcast ulong get pz_mob_d 15
+  odd_c = ulong 0
+  zer_c = ulong 0
+  gho_c = ulong 0
+  for f ulong 65536
+    ce = popcnt64 and f 0x9669
+    co = popcnt64 and f 0x6996
+    if eq ce co
+      zer_c = add zer_c ulong 1
+    else
+      if ne and xor ce co ulong 1 ulong 0
+        odd_c = add odd_c ulong 1
+      else
+        gho_c = add gho_c ulong 1
+      end
+    end
+  end
+  put pz_d1_stats 3 odd_c
+  put pz_d1_stats 4 zer_c
+  put pz_d1_stats 5 gho_c
+end
+
+fn pz_count_cross_nz to ulong
+  c = ulong 0
+  for m ulong 16
+    if and ne and m ulong 3 ulong 0 ne and m ulong 12 ulong 0
+      if ne get pz_cum_k m long 0
+        c = add c ulong 1
+      end
+    end
+  end
+  ret c
+end
+
+fn pz_load_demo2_disj to void
+  for m ulong 16
+    x0 = xor ulong 1 and m ulong 1
+    x1 = and shr m ulong 1 ulong 1
+    x2 = xor ulong 1 and shr m ulong 2 ulong 1
+    x3 = and shr m ulong 3 ulong 1
+    put pz_mob_d m long mul xor x0 x1 xor x2 x3
+  end
+  pz_run_cumulants ulong 4
+end
+
+fn pz_load_demo2_ent to void
+  for m ulong 16
+    s = sub ulong 4 popcnt64 m
+    v = long 0
+    if ge s ulong 3
+      v = long 1
+    end
+    put pz_mob_d m v
+  end
+  pz_run_cumulants ulong 4
+end
+
+fn pz_sc_check_n n ulong is_c ulong to ulong
+  r = new ulong 4 0
+  for i ulong n bound 4
+    if eq is_c ulong 0
+      put r i or shl ulong 1 i get pz_g_adj i
+    else
+      put r i or shl ulong 1 i get pz_g_cadj i
+    end
+  end
+  for it ulong n bound 4
+    for i ulong n bound 4
+      ri = get r i
+      for j ulong n bound 4
+        if ne and ri shl ulong 1 j ulong 0
+          ri = or ri get r j
+        end
+      end
+      put r i ri
+    end
+  end
+  full = sub shl ulong 1 n ulong 1
+  for i ulong n bound 4
+    if ne get r i full
+      ret ulong 0
+    end
+  end
+  ret ulong 1
+end
+
+fn pz_zeon_relax_u u ulong step ulong to void
+  au = get pz_g_adj u
+  ub = mul u ulong 16
+  for m ulong 16
+    val = get pz_zeon_cur add ub m
+    if ne val long 0
+      for v ulong 4
+        if ne and au shl ulong 1 v ulong 0
+          if lt step ulong 3
+            vb = shl ulong 1 v
+            if eq and m vb ulong 0
+              nm = or m vb
+              idx = add mul v ulong 16 nm
+              put pz_zeon_nxt idx add get pz_zeon_nxt idx val
+            end
+          else
+            if eq v ulong 0
+              put pz_zeon_nxt m add get pz_zeon_nxt m val
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+fn pz_zeon_top_blade_4 to long
+  for i ulong 64
+    put pz_zeon_cur i long 0
+  end
+  put pz_zeon_cur 1 long 1
+  for step ulong 4
+    for i ulong 64
+      put pz_zeon_nxt i long 0
+    end
+    for u ulong 4
+      pz_zeon_relax_u u step
+    end
+    for i ulong 64
+      put pz_zeon_cur i get pz_zeon_nxt i
+    end
+  end
+  ret get pz_zeon_cur 15
+end
+
+fn pz_trace_a4_4 to long
+  tr = long 0
+  for i ulong 4
+    ai = get pz_g_adj i
+    for j ulong 4
+      if ne and ai shl ulong 1 j ulong 0
+        aj = get pz_g_adj j
+        for k ulong 4
+          if ne and aj shl ulong 1 k ulong 0
+            ak = get pz_g_adj k
+            for l ulong 4
+              if ne and ak shl ulong 1 l ulong 0
+                if ne and get pz_g_adj l shl ulong 1 i ulong 0
+                  tr = add tr long 1
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  ret tr
+end
+
+fn pz_load_digon_k4 sub_m ulong to void
+  a0 = or ulong 2 shl and sub_m ulong 3 ulong 2
+  a1 = or ulong 1 shl and shr sub_m ulong 2 ulong 3 ulong 2
+  t1 = and shr sub_m ulong 4 ulong 7
+  a2 = or and t1 ulong 3 shl and t1 ulong 4 ulong 1
+  a3 = and shr sub_m ulong 7 ulong 7
+  put pz_g_adj 0 a0
+  put pz_g_adj 1 a1
+  put pz_g_adj 2 a2
+  put pz_g_adj 3 a3
+  ca0 = and shr or a0 a1 ulong 1 ulong 6
+  ca1 = and shr a2 ulong 1 ulong 4
+  if ne and a2 ulong 3 ulong 0
+    ca1 = or ca1 ulong 1
+  end
+  ca2 = and shr a3 ulong 1 ulong 2
+  if ne and a3 ulong 3 ulong 0
+    ca2 = or ca2 ulong 1
+  end
+  put pz_g_cadj 0 ca0
+  put pz_g_cadj 1 ca1
+  put pz_g_cadj 2 ca2
+end
+
+fn pz_hc_check_3c to ulong
+  a0 = get pz_g_cadj 0
+  a1 = get pz_g_cadj 1
+  a2 = get pz_g_cadj 2
+  if and ne and a0 ulong 2 ulong 0 and ne and a1 ulong 4 ulong 0 ne and a2 ulong 1 ulong 0
+    ret ulong 1
+  end
+  if and ne and a0 ulong 4 ulong 0 and ne and a2 ulong 2 ulong 0 ne and a1 ulong 1 ulong 0
+    ret ulong 1
+  end
+  ret ulong 0
+end
+
+fn pz_run_k4_digon_sweep to void
+  put pz_g_cnt 0 ulong 0
+  put pz_g_cnt 1 ulong 0
+  put pz_g_cnt 2 ulong 0
+  for sub_m ulong 1024
+    pz_load_digon_k4 sub_m
+    if ne pz_sc_check_n ulong 4 ulong 0 pz_sc_check_n ulong 3 ulong 1
+      put pz_g_cnt 0 add get pz_g_cnt 0 ulong 1
+    end
+    hcg = ulong 0
+    if gt pz_zeon_top_blade_4 long 0
+      hcg = ulong 1
+    end
+    hcc = pz_hc_check_3c
+    if and eq hcc ulong 1 eq hcg ulong 0
+      put pz_g_cnt 1 add get pz_g_cnt 1 ulong 1
+    end
+    if and eq hcg ulong 1 eq hcc ulong 0
+      put pz_g_cnt 2 add get pz_g_cnt 2 ulong 1
+    end
+  end
+end
+
+fn pz_p10_has_ham ban ulong to ulong
+  for i ulong 10240
+    put pz_p10_dp i uchar 0
+  end
+  start = ulong 0
+  if eq ban ulong 0
+    start = ulong 1
+  end
+  put pz_p10_dp add mul shl ulong 1 start ulong 10 start uchar 1
+  full = ulong 1023
+  if lt ban ulong 10
+    full = xor full shl ulong 1 ban
+  end
+  for m ulong 1024
+    if eq and m full m
+      if ne and m shl ulong 1 start ulong 0
+        for u ulong 10
+          if eq get pz_p10_dp add mul m ulong 10 u uchar 1
+            au = get pz_p10_adj u
+            for v ulong 10
+              if ne v ban
+                vb = shl ulong 1 v
+                if and ne and au vb ulong 0 eq and m vb ulong 0
+                  put pz_p10_dp add mul or m vb ulong 10 v uchar 1
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  for u ulong 10
+    if ne u start
+      if eq get pz_p10_dp add mul full ulong 10 u uchar 1
+        if ne and get pz_p10_adj u shl ulong 1 start ulong 0
+          ret ulong 1
+        end
+      end
+    end
+  end
+  ret ulong 0
+end
+
+fn pz_lit_to_node lit long to ulong
+  if gt lit long 0
+    ret mul sub ulong lit ulong 1 ulong 2
+  end
+  ret add mul sub ulong neg lit ulong 1 ulong 2 ulong 1
+end
+
+fn pz_build_2sat_imp n_vars ulong n_cl ulong to void
+  n2 = mul n_vars ulong 2
+  for i ulong n2 bound 24
+    put pz_imp_adj i shl ulong 1 i
+  end
+  for c ulong n_cl bound 64
+    w = get pz_cl_w c
+    if eq w ulong 1
+      u = pz_lit_to_node get pz_cl_l1 c
+      nu = xor u ulong 1
+      put pz_imp_adj nu or get pz_imp_adj nu shl ulong 1 u
+    end
+    if eq w ulong 2
+      u = pz_lit_to_node get pz_cl_l1 c
+      v = pz_lit_to_node get pz_cl_l2 c
+      nu = xor u ulong 1
+      nv = xor v ulong 1
+      put pz_imp_adj nu or get pz_imp_adj nu shl ulong 1 v
+      put pz_imp_adj nv or get pz_imp_adj nv shl ulong 1 u
+    end
+  end
+  for k ulong n2 bound 24
+    kb = shl ulong 1 k
+    rk = get pz_imp_adj k
+    for i ulong n2 bound 24
+      ri = get pz_imp_adj i
+      if ne and ri kb ulong 0
+        put pz_imp_adj i or ri rk
+      end
+    end
+  end
+end
+
+fn pz_solve_2sat n_vars ulong n_cl ulong to ulong
+  pz_build_2sat_imp n_vars n_cl
+  for i ulong n_vars bound 12
+    t_nd = mul i ulong 2
+    f_nd = add t_nd ulong 1
+    r_t = get pz_imp_adj t_nd
+    r_f = get pz_imp_adj f_nd
+    if ne and r_t shl ulong 1 f_nd ulong 0
+      if ne and r_f shl ulong 1 t_nd ulong 0
+        ret add i ulong 1
+      end
+    end
+  end
+  for i ulong n_vars bound 12
+    put pz_sat_val i ulong 2
+    t_nd = mul i ulong 2
+    f_nd = add t_nd ulong 1
+    if ne and get pz_imp_adj f_nd shl ulong 1 t_nd ulong 0
+      put pz_sat_val i ulong 1
+    else
+      if ne and get pz_imp_adj t_nd shl ulong 1 f_nd ulong 0
+        put pz_sat_val i ulong 0
+      end
+    end
+  end
+  for i ulong n_vars bound 12
+    if eq get pz_sat_val i ulong 2
+      put pz_sat_val i ulong 1
+      r_t = get pz_imp_adj mul i ulong 2
+      for j ulong n_vars bound 12
+        if eq get pz_sat_val j ulong 2
+          if ne and r_t shl ulong 1 mul j ulong 2 ulong 0
+            put pz_sat_val j ulong 1
+          end
+          if ne and r_t shl ulong 1 add mul j ulong 2 ulong 1 ulong 0
+            put pz_sat_val j ulong 0
+          end
+        end
+      end
+    end
+  end
+  ret ulong 0
+end
+
+fn pz_set_2cl idx ulong a long b long to void
+  put pz_cl_l1 idx a
+  put pz_cl_l2 idx b
+  put pz_cl_w idx ulong 2
+end
+
+fn pz_load_demo4_sat to void
+  pz_set_2cl ulong 0 long -1 long 2
+  pz_set_2cl ulong 1 long -2 long 3
+  pz_set_2cl ulong 2 long 1 long 3
+end
+
+fn pz_verify_all to ulong
+  pz_run_demo1_calc
+  if or ne get pz_d1_stats 0 ulong 1 ne get pz_d1_stats 1 ulong 1
+    ret ulong 11
+  end
+  if ne bitcast long get pz_d1_stats 2 long -2
+    ret ulong 12
+  end
+  if or ne get pz_d1_stats 3 ulong 32768 or ne get pz_d1_stats 4 ulong 12870 ne get pz_d1_stats 5 ulong 19898
+    ret ulong 13
+  end
+  pz_load_demo2_disj
+  if or ne get pz_mob_d 15 long 4 or ne get pz_cum_k 15 long 0 ne pz_count_cross_nz ulong 0
+    ret ulong 14
+  end
+  pz_load_demo2_ent
+  if or ne get pz_mob_d 15 long -3 or ne get pz_cum_k 15 long -6 ne pz_count_cross_nz ulong 9
+    ret ulong 15
+  end
+  put pz_g_adj 0 ulong 6
+  put pz_g_adj 1 ulong 1
+  put pz_g_adj 2 ulong 8
+  put pz_g_adj 3 ulong 1
+  if or ne pz_sc_check_n ulong 4 ulong 0 ulong 1 or ne pz_trace_a4_4 long 2 ne pz_zeon_top_blade_4 long 0
+    ret ulong 16
+  end
+  put pz_g_adj 3 ulong 2
+  if ne pz_zeon_top_blade_4 long 1
+    ret ulong 17
+  end
+  pz_run_k4_digon_sweep
+  if or ne get pz_g_cnt 0 ulong 0 or ne get pz_g_cnt 1 ulong 78 ne get pz_g_cnt 2 ulong 31
+    ret ulong 18
+  end
+  pz_load_demo4_sat
+  if ne pz_solve_2sat ulong 3 ulong 3 ulong 0
+    ret ulong 19
+  end
+  pz_load_demo4_sat
+  pz_set_2cl ulong 2 long -3 long -1
+  pz_set_2cl ulong 3 long 1 long -2
+  pz_set_2cl ulong 4 long 2 long -3
+  pz_set_2cl ulong 5 long 3 long 1
+  if ne pz_solve_2sat ulong 3 ulong 6 ulong 1
+    ret ulong 20
+  end
+  for i ulong 5
+    o1 = rem add i ulong 1 ulong 5
+    o2 = rem add i ulong 4 ulong 5
+    put pz_p10_adj i or shl ulong 1 o1 or shl ulong 1 o2 shl ulong 1 add i ulong 5
+    i1 = add ulong 5 rem add i ulong 2 ulong 5
+    i2 = add ulong 5 rem add i ulong 3 ulong 5
+    put pz_p10_adj add i ulong 5 or shl ulong 1 i or shl ulong 1 i1 shl ulong 1 i2
+  end
+  if ne pz_p10_has_ham ulong 10 ulong 0
+    ret ulong 21
+  end
+  for b ulong 10
+    if ne pz_p10_has_ham b ulong 1
+      ret ulong 22
+    end
+  end
+  ret ulong 0
+end
+
+note --- DIMACS-lite CNF Buffer Parser & Analyzer ---
+fn pz_flush_cnf_tok to void
+  if eq get pz_p_st 2 ulong 0
+    ret
+  end
+  val = get pz_p_st 3
+  sgn = get pz_p_st 4
+  put pz_p_st 2 ulong 0
+  put pz_p_st 3 ulong 0
+  put pz_p_st 4 ulong 0
+  if eq val ulong 0
+    if gt get pz_p_st 1 ulong 0
+      put pz_p_st 0 add get pz_p_st 0 ulong 1
+      put pz_p_st 1 ulong 0
+    end
+    ret
+  end
+  if gt val ulong 12
+    put pz_p_st 6 ulong 1
+    ret
+  end
+  if gt val get pz_cnf_meta 0
+    put pz_cnf_meta 0 val
+  end
+  lit = long val
+  if eq sgn ulong 1
+    lit = neg lit
+  end
+  ci = get pz_p_st 0
+  if ge ci ulong 64
+    put pz_p_st 6 ulong 1
+    ret
+  end
+  cw = get pz_p_st 1
+  if ge cw ulong 3
+    put pz_p_st 6 ulong 1
+    ret
+  end
+  put pz_cl_w ci add cw ulong 1
+  put pz_p_st 1 add cw ulong 1
+  if eq cw ulong 0
+    put pz_cl_l1 ci lit
+  end
+  if eq cw ulong 1
+    put pz_cl_l2 ci lit
+  end
+  if eq cw ulong 2
+    put pz_cl_l3 ci lit
+  end
+end
+
+fn pz_feed_cnf_char ch uchar to void
+  if eq ch uchar 10
+    pz_flush_cnf_tok
+    if gt get pz_p_st 1 ulong 0
+      put pz_p_st 0 add get pz_p_st 0 ulong 1
+      put pz_p_st 1 ulong 0
+    end
+    put pz_p_st 5 ulong 0
+    ret
+  end
+  if eq get pz_p_st 5 ulong 1
+    ret
+  end
+  if or eq ch uchar 35 or eq ch uchar 99 eq ch uchar 112
+    put pz_p_st 5 ulong 1
+    ret
+  end
+  if eq ch uchar 45
+    put pz_p_st 4 ulong 1
+    ret
+  end
+  if and ge ch uchar 48 le ch uchar 57
+    put pz_p_st 2 ulong 1
+    if le get pz_p_st 3 ulong 12
+      put pz_p_st 3 add mul get pz_p_st 3 ulong 10 sub ulong ch ulong 48
+    end
+    ret
+  end
+  pz_flush_cnf_tok
+end
+
+fn pz_parse_cnf_buf off ulong n ulong to void
+  for i ulong 8
+    put pz_p_st i ulong 0
+    put pz_cnf_meta i ulong 0
+    put pz_np_res i long 0
+  end
+  for i ulong 64
+    put pz_cl_w i ulong 0
+    put pz_cl_l1 i long 0
+    put pz_cl_l2 i long 0
+    put pz_cl_l3 i long 0
+  end
+  i = ulong 0
+  while lt i n bound 2097152
+    pz_feed_cnf_char get g_in add off i
+    i = add i ulong 1
+  end
+  pz_flush_cnf_tok
+  if gt get pz_p_st 1 ulong 0
+    put pz_p_st 0 add get pz_p_st 0 ulong 1
+    put pz_p_st 1 ulong 0
+  end
+  nc = get pz_p_st 0
+  put pz_cnf_meta 1 nc
+  mw = ulong 0
+  pc = ulong 0
+  for j ulong nc bound 64
+    w = get pz_cl_w j
+    if gt w mw
+      mw = w
+    end
+    if le w ulong 2
+      pc = add pc ulong 1
+    end
+  end
+  put pz_cnf_meta 2 mw
+  put pz_cnf_meta 3 pc
+end
+
+fn pz_eval_lit lit long mask ulong to ulong
+  if gt lit long 0
+    ret and shr mask sub ulong lit ulong 1 ulong 1
+  end
+  ret xor ulong 1 and shr mask sub ulong neg lit ulong 1 ulong 1
+end
+
+fn pz_eval_cnf_mask mask ulong n_cl ulong to ulong
+  for c ulong n_cl bound 64
+    w = get pz_cl_w c
+    ok = pz_eval_lit get pz_cl_l1 c mask
+    if ge w ulong 2
+      ok = or ok pz_eval_lit get pz_cl_l2 c mask
+    end
+    if ge w ulong 3
+      ok = or ok pz_eval_lit get pz_cl_l3 c mask
+    end
+    if eq ok ulong 0
+      ret ulong 0
+    end
+  end
+  ret ulong 1
+end
+
+fn pz_analyze_cnf_np nv ulong nc ulong strict ulong to ulong
+  sz = shl ulong 1 nv
+  scnt = ulong 0
+  first_m = ulong 0
+  for m ulong sz bound 4096
+    ev = pz_eval_cnf_mask m nc
+    put pz_mob_d m long ev
+    if eq ev ulong 1
+      if eq scnt ulong 0
+        first_m = m
+      end
+      scnt = add scnt ulong 1
+    end
+  end
+  pz_mobius_transform nv
+  dt = get pz_mob_d sub sz ulong 1
+  dm = and bitcast ulong dt ulong 1
+  wg = ulong 0
+  if and ne dt long 0 eq dm ulong 0
+    wg = ulong 1
+  end
+  put pz_np_res 0 long scnt
+  put pz_np_res 1 dt
+  put pz_np_res 2 long dm
+  put pz_np_res 3 long wg
+  if gt scnt ulong 0
+    for j ulong nv bound 12
+      put pz_sat_val j and shr first_m j ulong 1
+    end
+    put pz_cnf_meta 5 ulong 1
+    ret RC_OK
+  end
+  put pz_cnf_meta 5 ulong 0
+  ret RC_UNSAT_TRAP
+end
+
+fn pz_analyze_cnf off ulong n ulong strict ulong to ulong
+  pz_parse_cnf_buf off n
+  if ne get pz_p_st 6 ulong 0
+    ret RC_USAGE
+  end
+  nv = get pz_cnf_meta 0
+  nc = get pz_cnf_meta 1
+  mw = get pz_cnf_meta 2
+  if or eq nv ulong 0 eq nc ulong 0
+    ret RC_USAGE
+  end
+  if le mw ulong 2
+    cf = pz_solve_2sat nv nc
+    put pz_cnf_meta 4 cf
+    if eq cf ulong 0
+      put pz_cnf_meta 5 ulong 1
+      ret RC_OK
+    end
+    put pz_cnf_meta 5 ulong 0
+    ret RC_UNSAT_TRAP
+  end
+  ret pz_analyze_cnf_np nv nc strict
+end
+
+note --- Static .om Call/Retry-Graph, Register-Budget & Witt-Ghost Scanner ---
+fn pz_tok_eq pat view uchar * tlen ulong to bool
+  if ne tlen len pat
+    ret false
+  end
+  i = ulong 0
+  while lt i tlen bound 128
+    if ne get pz_scan_tok i get pat i
+      ret false
+    end
+    i = add i ulong 1
+  end
+  ret true
+end
+
+fn pz_tok_fnv tlen ulong to ulong
+  h = FNV_BASIS
+  i = ulong 0
+  while lt i tlen bound 128
+    h = fnv64_step h ulong get pz_scan_tok i
+    i = add i ulong 1
+  end
+  ret h
+end
+
+fn pz_scan_copy_line pos ulong end_off ulong to ulong
+  llen = ulong 0
+  p = pos
+  while lt p end_off bound 2097152
+    ch = get g_in p
+    p = add p ulong 1
+    if eq ch uchar 10
+      break
+    end
+    if and ne ch uchar 13 lt llen ulong 510
+      put pz_scan_line llen ch
+      llen = add llen ulong 1
+    end
+  end
+  put pz_scan_st 19 llen
+  ret p
+end
+
+fn pz_scan_next_tok pos ulong llen ulong to ulong
+  p = pos
+  while lt p llen bound 512
+    ch = get pz_scan_line p
+    if and ne ch uchar 32 ne ch uchar 9
+      break
+    end
+    p = add p ulong 1
+  end
+  if ge p llen
+    put pz_scan_st 18 ulong 0
+    ret p
+  end
+  if eq get pz_scan_line p uchar 34
+    p = add p ulong 1
+    while lt p llen bound 512
+      ch = get pz_scan_line p
+      p = add p ulong 1
+      if and eq ch uchar 92 lt p llen
+        p = add p ulong 1
+      else
+        if eq ch uchar 34
+          break
+        end
+      end
+    end
+    put pz_scan_tok 0 uchar 34
+    put pz_scan_st 18 ulong 1
+    ret p
+  end
+  tl = ulong 0
+  while lt p llen bound 512
+    ch = get pz_scan_line p
+    if or eq ch uchar 32 eq ch uchar 9
+      break
+    end
+    if lt tl ulong 126
+      put pz_scan_tok tl ch
+    end
+    tl = add tl ulong 1
+    p = add p ulong 1
+  end
+  if gt tl ulong 63
+    put pz_scan_st 7 add get pz_scan_st 7 ulong 1
+    tl = ulong 63
+  end
+  put pz_scan_st 18 tl
+  ret p
+end
+
+fn pz_scan_find_fn h ulong to ulong
+  fc = get pz_scan_st 0
+  for i ulong fc bound 256
+    if eq get pz_scan_fn_h i h
+      ret i
+    end
+  end
+  ret ulong 9999
+end
+
+fn pz_scan_add_edge u ulong v ulong to void
+  if ge u ulong 256
+    ret
+  end
+  ec = get pz_scan_st 1
+  for i ulong ec bound 1024
+    if and eq get pz_scan_edge_u i u eq get pz_scan_edge_v i v
+      ret
+    end
+  end
+  if lt ec ulong 1024
+    put pz_scan_edge_u ec u
+    put pz_scan_edge_v ec v
+    put pz_scan_st 1 add ec ulong 1
+  end
+end
+
+fn pz_scan_count_fn_sig llen ulong pos ulong to void
+  fc = get pz_scan_st 0
+  if ge fc ulong 256
+    ret
+  end
+  p = pz_scan_next_tok pos llen
+  tl = get pz_scan_st 18
+  if eq tl ulong 0
+    ret
+  end
+  put pz_scan_fn_h fc pz_tok_fnv tl
+  put pz_scan_fn_loc fc ulong 0
+  put pz_scan_fn_side fc ulong 0
+  slots = ulong 0
+  toks_seen = ulong 0
+  is_arr = ulong 0
+  while lt p llen bound 512
+    p = pz_scan_next_tok p llen
+    tl = get pz_scan_st 18
+    if eq tl ulong 0
+      break
+    end
+    if eq tl ulong 2
+      if and eq get pz_scan_tok 0 uchar 116 eq get pz_scan_tok 1 uchar 111
+        break
+      end
+    end
+    if or pz_tok_eq t_kw_view tl pz_tok_eq t_kw_edit tl
+      is_arr = ulong 1
+    end
+    toks_seen = add toks_seen ulong 1
+    if eq toks_seen ulong 2
+      slots = add slots add ulong 1 is_arr
+    end
+    if and eq is_arr ulong 0 ge toks_seen ulong 2
+      toks_seen = ulong 0
+    end
+    if and eq is_arr ulong 1 ge toks_seen ulong 4
+      toks_seen = ulong 0
+      is_arr = ulong 0
+    end
+  end
+  put pz_scan_fn_ps fc slots
+  if gt slots ulong 6
+    put pz_scan_st 8 add get pz_scan_st 8 ulong 1
+  end
+  put pz_scan_st 0 add fc ulong 1
+end
+
+fn pz_tok_idx tbl view uchar * tl ulong to ulong
+  idx = ulong 0
+  pos = ulong 0
+  ok = ulong 1
+  n = len tbl
+  for i ulong n bound 256
+    c = get tbl i
+    if eq c uchar 124
+      if and eq ok ulong 1 eq pos tl
+        ret idx
+      end
+      idx = add idx ulong 1
+      pos = ulong 0
+      ok = ulong 1
+    else
+      if ge pos tl
+        ok = ulong 0
+      else
+        if ne get pz_scan_tok pos c
+          ok = ulong 0
+        end
+      end
+      pos = add pos ulong 1
+    end
+  end
+  ret ulong 99
+end
+
+fn pz_scan_one_tok idx ulong tl ulong first_h ulong to void
+  if eq idx ulong 1
+    if eq tl ulong 1
+      if eq get pz_scan_tok 0 uchar 61
+        cf = get pz_scan_st 2
+        if lt cf ulong 256
+          cnt = get pz_scan_fn_loc cf
+          seen = ulong 0
+          for i ulong cnt bound 64
+            if eq bitcast ulong get pz_mob_d i first_h
+              seen = ulong 1
+              break
+            end
+          end
+          if and eq seen ulong 0 lt cnt ulong 64
+            put pz_mob_d cnt bitcast long first_h
+            put pz_scan_fn_loc cf add cnt ulong 1
+          end
+        end
+      end
+    end
+  end
+  if pz_tok_eq t_kw_new tl
+    if ge get pz_scan_st 3 ulong 2
+      put pz_scan_st 6 add get pz_scan_st 6 ulong 1
+    end
+  end
+  bi = pz_tok_idx t_kw_scfl tl
+  if lt bi ulong 5
+    put pz_scan_st 20 or get pz_scan_st 20 shl ulong 1 bi
+  end
+  if lt pz_tok_idx t_kw_sides tl ulong 99
+    cf = get pz_scan_st 2
+    if lt cf ulong 256
+      put pz_scan_fn_side cf or get pz_scan_fn_side cf ulong 1
+    end
+  end
+  callee = pz_scan_find_fn pz_tok_fnv tl
+  if lt callee ulong 256
+    pz_scan_add_edge get pz_scan_st 2 callee
+  end
+end
+
+fn pz_scan_body_tokens tp ulong llen ulong is_wh ulong to void
+  tl0 = get pz_scan_st 18
+  first_h = pz_tok_fnv tl0
+  put pz_scan_st 20 ulong 0
+  pz_scan_one_tok ulong 0 tl0 first_h
+  idx = ulong 0
+  p = tp
+  while lt p llen bound 512
+    p = pz_scan_next_tok p llen
+    tl = get pz_scan_st 18
+    if eq tl ulong 0
+      break
+    end
+    idx = add idx ulong 1
+    pz_scan_one_tok idx tl first_h
+  end
+  fl = get pz_scan_st 20
+  if and ne is_wh ulong 0 eq and fl ulong 1 ulong 0
+    put pz_scan_st 12 add get pz_scan_st 12 ulong 1
+    cf = get pz_scan_st 2
+    if lt cf ulong 256
+      put pz_scan_fn_side cf or get pz_scan_fn_side cf ulong 2
+    end
+  end
+  if and ne and fl ulong 12 ulong 0 ne and fl ulong 2 ulong 0
+    put pz_scan_st 11 add get pz_scan_st 11 ulong 1
+  end
+  if and ne and fl ulong 16 ulong 0 ne and fl ulong 4 ulong 0
+    put pz_scan_st 13 add get pz_scan_st 13 ulong 1
+  end
+end
+
+fn pz_scan_line_body llen ulong to void
+  tp = pz_scan_next_tok ulong 0 llen
+  tl = get pz_scan_st 18
+  if or eq tl ulong 0 pz_tok_eq t_kw_note tl
+    ret
+  end
+  bd = get pz_scan_st 3
+  if pz_tok_eq t_kw_fn tl
+    put pz_scan_st 4 ulong 1
+    tp = pz_scan_next_tok tp llen
+    put pz_scan_st 2 pz_scan_find_fn pz_tok_fnv get pz_scan_st 18
+    put pz_scan_st 3 ulong 1
+    for i ulong 64
+      put pz_mob_d i long 0
+    end
+    ret
+  end
+  if eq bd ulong 0
+    if lt pz_tok_idx t_kw_decls tl ulong 99
+      if ne get pz_scan_st 4 ulong 0
+        put pz_scan_st 5 add get pz_scan_st 5 ulong 1
+      end
+    end
+    ret
+  end
+  if pz_tok_eq t_kw_end tl
+    put pz_scan_st 3 sub bd ulong 1
+    if eq sub bd ulong 1 ulong 0
+      cf = get pz_scan_st 2
+      if lt cf ulong 256
+        totr = add get pz_scan_fn_loc cf get pz_scan_fn_ps cf
+        if gt totr get pz_scan_st 16
+          put pz_scan_st 16 totr
+        end
+        if ge totr ulong 12
+          put pz_scan_st 9 add get pz_scan_st 9 ulong 1
+        end
+        if ge totr ulong 16
+          put pz_scan_st 10 add get pz_scan_st 10 ulong 1
+        end
+      end
+      put pz_scan_st 2 ulong 9999
+    end
+    ret
+  end
+  ci = pz_tok_idx t_kw_ctrl tl
+  is_wh = flagu eq ci ulong 0
+  if lt ci ulong 3
+    put pz_scan_st 3 add bd ulong 1
+  end
+  if le ci ulong 1
+    cf = get pz_scan_st 2
+    if lt cf ulong 256
+      put pz_scan_fn_loc cf add get pz_scan_fn_loc cf ulong 1
+    end
+  end
+  pz_scan_body_tokens tp llen is_wh
+end
+
+fn pz_scan_node_has_cycle s ulong fc ulong ec ulong to bool
+  for k ulong fc bound 256
+    put pz_mob_d k long 0
+  end
+  for e ulong ec bound 1024
+    if eq get pz_scan_edge_u e s
+      put pz_mob_d get pz_scan_edge_v e long 1
+    end
+  end
+  for it ulong fc bound 256
+    chg = ulong 0
+    for e ulong ec bound 1024
+      u = get pz_scan_edge_u e
+      v = get pz_scan_edge_v e
+      if ne get pz_mob_d u long 0
+        if eq get pz_mob_d v long 0
+          put pz_mob_d v long 1
+          chg = ulong 1
+        end
+      end
+    end
+    if eq chg ulong 0
+      break
+    end
+  end
+  ret ne get pz_mob_d s long 0
+end
+
+fn pz_scan_propagate_side fc ulong ec ulong to void
+  if or eq fc ulong 0 eq ec ulong 0
+    ret
+  end
+  for it ulong fc bound 256
+    chg = ulong 0
+    for e ulong ec bound 1024
+      u = get pz_scan_edge_u e
+      v = get pz_scan_edge_v e
+      su = get pz_scan_fn_side u
+      nsu = or su and get pz_scan_fn_side v ulong 1
+      if ne nsu su
+        put pz_scan_fn_side u nsu
+        chg = ulong 1
+      end
+    end
+    if eq chg ulong 0
+      break
+    end
+  end
+end
+
+fn pz_scan_check_cycles to void
+  fc = get pz_scan_st 0
+  ec = get pz_scan_st 1
+  if eq fc ulong 0
+    ret
+  end
+  pz_scan_propagate_side fc ec
+  for s ulong fc bound 256
+    has3 = eq and get pz_scan_fn_side s ulong 3 ulong 3
+    if has3
+      put pz_scan_st 15 add get pz_scan_st 15 ulong 1
+    end
+    if gt ec ulong 0
+      if pz_scan_node_has_cycle s fc ec
+        put pz_scan_st 14 add get pz_scan_st 14 ulong 1
+        if and not has3 ne and get pz_scan_fn_side s ulong 1 ulong 0
+          put pz_scan_st 15 add get pz_scan_st 15 ulong 1
+        end
+      end
+    end
+  end
+end
+
+fn pz_scan_om off ulong n ulong strict ulong to ulong
+  for i ulong 24
+    put pz_scan_st i ulong 0
+  end
+  put pz_scan_st 2 ulong 9999
+  if eq n ulong 0
+    ret RC_USAGE
+  end
+  end_off = add off n
+  p = off
+  while lt p end_off bound 2097152
+    p = pz_scan_copy_line p end_off
+    llen = get pz_scan_st 19
+    tp = pz_scan_next_tok ulong 0 llen
+    if pz_tok_eq t_kw_fn get pz_scan_st 18
+      pz_scan_count_fn_sig llen tp
+    end
+  end
+  p = off
+  while lt p end_off bound 2097152
+    p = pz_scan_copy_line p end_off
+    put pz_scan_st 17 add get pz_scan_st 17 ulong 1
+    pz_scan_line_body get pz_scan_st 19
+  end
+  pz_scan_check_cycles
+  if eq strict ulong 0
+    ret RC_OK
+  end
+  r0 = or gt get pz_scan_st 15 ulong 0 gt get pz_scan_st 10 ulong 0
+  r1 = or gt get pz_scan_st 8 ulong 0 gt get pz_scan_st 5 ulong 0
+  if or or r0 r1 gt get pz_scan_st 6 ulong 0
+    ret RC_RESIDUAL_RETRY
+  end
+  if gt get pz_scan_st 14 ulong 0
+    ret RC_CAUSAL_FAIL
+  end
+  ret RC_OK
+end

@@ -1,0 +1,449 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/core/hud_html.om -- Embedded pure HTML/CSS/JS HUD and HTTP/1.1 router.
+
+text t_h_200   "HTTP/1.1 200 OK"
+text t_h_204   "HTTP/1.1 204 No Content"
+text t_h_400   "HTTP/1.1 400 Bad Request"
+text t_h_404   "HTTP/1.1 404 Not Found"
+text t_h_cth   "Content-Type: text/html; charset=utf-8"
+text t_h_ctj   "Content-Type: application/json"
+text t_h_cl    "Content-Length: "
+text t_h_cc    "Connection: close"
+text t_h_clh   "content-length:"
+text t_h_empty ""
+text t_h_hlth  "{\"status\":\"ok\",\"engine\":\"omega-inspector\",\"version\":\"1.0.0\"}"
+text t_h_prsts "{\"presets\":[{\"id\":1,\"name\":\"clockfree\"},{\"id\":2,\"name\":\"bell\"},{\"id\":3,\"name\":\"layers\"},{\"id\":4,\"name\":\"trace\"},{\"id\":5,\"name\":\"mrmoe\"},{\"id\":6,\"name\":\"poset\"},{\"id\":7,\"name\":\"pnp\"}]}"
+text t_h_epfx  "{\"rc\":2,\"error\":\""
+text t_h_errs  "not_found|invalid_preset|empty_input|malformed_json|unknown_format\",\"verdict\":\"FAIL|"
+text t_h_routes "/index.html|/favicon.ico|/api/health|/api/presets|/api/inspect|/api/verify-capsule|"
+text t_h_r_pre  "/api/preset/"
+text t_h_kcap  "\"capsule_hex\""
+text t_h_ktmp  "\"tamper\""
+text t_h_presets "{\"req_id\":1,\"t_lo\":-48,\"t_hi\":-40}\n{\"req_id\":2,\"parent\":1,\"t_lo\":-45,\"t_hi\":-41}\n~# Bell\nMODE=2\nSEED=822781\nSHUF=1\n~# Layers\nSTATES=512\nFIFO6=1\nMDL=1\n~bx\tby\ta\tb\n1\t1\t0\t0\n1\t1\t1\t1\n1\t1\t0\t0\n1\t1\t1\t1\n1\t1\t0\t0\n1\t1\t1\t1\n1\t1\t0\t0\n1\t1\t1\t1\n1\t1\t0\t0\n1\t1\t1\t1\n1\t1\t0\t0\n1\t1\t1\t1\n1\t1\t0\t0\n1\t1\t1\t1\n1\t1\t0\t0\n1\t1\t1\t1\n~# MR-MoE\nDELTA=2\nDYCK4=1\n~# Poset\nN=5\n0<1\n0<3\n2<3\n2<4\n~1 2 3\n-1 -2 3\n1 -2 -3\n-1 2 -3\n~"
+text t_h_jkid  "id"
+text t_h_jkpay "payload"
+text t_h_msg   "omega-inspector ui listening on 127.0.0.1:"
+
+text t_hud_0 "<!doctype html><meta charset=utf-8><title>Omega Inspector</title><style>body{margin:0;font:13px monospace;background:#0b1020;color:#e2e8f0}button{cursor:pointer;background:#1e293b;color:inherit;border:1px solid #475569;margin:2px}button:hover,#drop-zone:hover{background:#2563eb;color:#fff}#drop-zone{border:1px dashed #475569;cursor:pointer;background:#111827}#paste-input{width:100%;background:#0f172a;color:inherit}#tutorial-panel{display:none;border:1px solid #38bdf8}#tutorial-panel.open{display:block}</style><div><button id=btn-home data-nav=home>Home</button><button id=btn-back data-nav=back>Back</button><button id=btn-forward data-nav=forward>Forward</button><button id=btn-reload data-nav=reload>Reload</button><button id=btn-tutorial data-action=tutorial>?</button><span id=view-state data-view=home>home</span></div><div id=tutorial-panel data-tutorial-panel><button id=btn-tutorial-example data-tutorial-example>2-SAT</button></div>"
+text t_hud_1 "<div><button id=preset-1 data-preset=1>1.CF</button><button id=preset-2 data-preset=2>2.Bell</button><button id=preset-3 data-preset=3>3.Lyr</button><button id=preset-4 data-preset=4>4.Trc</button><button id=preset-5 data-preset=5>5.MoE</button><button id=preset-6 data-preset=6>6.Pos</button><button id=preset-7 data-preset=7>7.PNP</button></div><div id=drop-zone data-drop-zone>Drop trace</div><textarea id=paste-input rows=4></textarea><div><button id=btn-analyze data-action=analyze>Analyze</button><button id=btn-verify-capsule data-action=verify-capsule>Verify</button><button id=btn-tamper-capsule data-action=tamper-capsule>Tamper</button><span id=capsule-status data-capsule-status>Ready</span></div><pre id=output-box data-output>Ready.</pre>"
+text t_hud_2 "<script>const G=s=>document.getElementById(s),I=G('paste-input'),S=G('capsule-status'),F=(u,o)=>fetch(u,o).then(r=>r.json());let n=[{v:'home',p:'',o:'Ready.',c:'Ready'}],x=0,C='';function A(s){const V=G('view-state');V.dataset.view=s.v;V.textContent=s.v;I.value=s.p;G('output-box').textContent=s.o;S.textContent=s.c;}function P(v,p,o,c){n=n.slice(0,++x);n.push({v,p,o,c});A(n[x]);}G('btn-home').onclick=()=>P('home','','Home','Ready');G('btn-back').onclick=()=>{if(x>0)A(n[--x]);};G('btn-forward').onclick=()=>{if(x+1<n.length)A(n[++x]);};G('btn-reload').onclick=()=>location.reload();G('btn-tutorial').onclick=()=>G('tutorial-panel').classList.toggle('open');async function R(t,g){const d=await F('/api/inspect',{method:'POST',body:t});if(d.capsule_hex)C=d.capsule_hex;P(g||'inspect',t,JSON.stringify(d),'OMSC01 672B rc='+d.rc);}G('btn-tutorial-example').onclick=()=>R('-1 2 0\\n-2 3 0\\n1 3 0\\n','tutorial');G('btn-analyze').onclick=()=>R(I.value,'inspect');for(let i=1;i<=7;i++)G('preset-'+i).onclick=async()=>{const d=await F('/api/preset/'+i);if(d.capsule_hex)C=d.capsule_hex;P('preset-'+i,d.payload||'',JSON.stringify(d),'OMSC01 672B rc='+d.rc);};const D=G('drop-zone');D.ondragover=e=>e.preventDefault();D.ondrop=e=>{e.preventDefault();const t=e.dataTransfer.getData('text/plain');if(t)R(t,'drop');};async function V(z){if(!C)C=(await F('/api/preset/1')).capsule_hex||'';const d=await F('/api/verify-capsule',{method:'POST',body:JSON.stringify({capsule_hex:C,tamper:z})});S.textContent='OMSC01 status='+(d.status||d.error)+' rc='+d.rc;}G('btn-verify-capsule').onclick=()=>V(false);G('btn-tamper-capsule').onclick=()=>V(true);</script>"
+
+fn ocrlf to void
+  oput uchar 13
+  oput uchar 10
+end
+
+fn hud_send_out_resp status view uchar * ct view uchar * fd long to void
+  blen = get g_out_len 0
+  for i ulong blen bound 65536
+    put g_http_res i get g_out i
+  end
+  put g_out_len 0 ulong 0
+  ostr status
+  ocrlf
+  if gt len ct ulong 0
+    ostr ct
+    ocrlf
+  end
+  ostr t_h_cl
+  odec blen
+  ocrlf
+  ostr t_h_cc
+  ocrlf
+  ocrlf
+  for i ulong blen bound 65536
+    oput get g_http_res i
+  end
+  w = os_sock_send fd get g_out_len 0
+  put g_out_len 0 ulong 0
+end
+
+fn hud_send_json status view uchar * body view uchar * fd long to void
+  put g_out_len 0 ulong 0
+  ostr body
+  hud_send_out_resp status t_h_ctj fd
+end
+
+fn hud_send_err st view uchar * idx ulong fd long to void
+  put g_out_len 0 ulong 0
+  ostr t_h_epfx
+  app_emit_nth t_h_errs idx
+  oput uchar 34
+  oput uchar 125
+  hud_send_out_resp st t_h_ctj fd
+end
+
+fn hud_j_esc_in off ulong n ulong to void
+  j_comma
+  j_key t_h_jkpay
+  oput uchar 34
+  i = ulong 0
+  while lt i n bound 4096
+    c = get g_in add off i
+    if or eq c uchar 10 or eq c uchar 9 or eq c uchar 34 eq c uchar 92
+      oput uchar 92
+      if eq c uchar 10
+        c = uchar 110
+      else
+        if eq c uchar 9
+          c = uchar 116
+        end
+      end
+      oput c
+    else
+      if ge c uchar 32
+        oput c
+      end
+    end
+    i = add i ulong 1
+  end
+  oput uchar 34
+end
+
+fn hud_send_preset pid ulong fd long to void
+  want = sub pid ulong 1
+  cur = ulong 0
+  n = ulong 0
+  tl = len t_h_presets
+  for i ulong tl bound 1024
+    c = get t_h_presets i
+    if eq c uchar 126
+      if eq cur want
+        break
+      end
+      cur = add cur ulong 1
+    else
+      if eq cur want
+        put g_in n c
+        n = add n ulong 1
+      end
+    end
+  end
+  put g_in_len 0 n
+  put g_out_len 0 ulong 0
+  r = app_inspect_run ulong 2
+  j_cu t_h_jkid pid
+  hud_j_esc_in ulong 0 n
+  oput uchar 125
+  hud_send_out_resp t_h_200 t_h_ctj fd
+end
+
+fn hreq_eq_at off ulong pat view uchar * tot ulong to bool
+  pn = len pat
+  if gt add off pn tot
+    ret false
+  end
+  for i ulong pn bound 128
+    if ne get g_http_req add off i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn hreq_find_sub off ulong endp ulong pat view uchar * to long
+  pn = len pat
+  cur = off
+  while lt add cur pn endp bound 65536
+    if hreq_eq_at cur pat endp
+      ret long cur
+    end
+    cur = add cur ulong 1
+  end
+  ret long -1
+end
+
+fn hreq_json_ok off ulong endp ulong to bool
+  p = off
+  while and lt p endp le get g_http_req p uchar 32 bound 65536
+    p = add p ulong 1
+  end
+  if or ge p endp ne get g_http_req p uchar 123
+    ret false
+  end
+  db = long 0
+  in_s = ulong 0
+  while lt p endp bound 65536
+    ch = get g_http_req p
+    if eq ch uchar 34
+      in_s = xor in_s ulong 1
+    else
+      if eq in_s ulong 0
+        if eq ch uchar 123
+          db = add db long 1
+        end
+        if eq ch uchar 125
+          db = sub db long 1
+          if lt db long 0
+            ret false
+          end
+        end
+      end
+    end
+    p = add p ulong 1
+  end
+  ret and eq in_s ulong 0 eq db long 0
+end
+
+fn hud_handle_verify body_off ulong body_len ulong fd long to void
+  endp = add body_off body_len
+  kpos = long -1
+  if hreq_json_ok body_off endp
+    kpos = hreq_find_sub body_off endp t_h_kcap
+  end
+  p = endp
+  if ge kpos long 0
+    p = add ulong kpos len t_h_kcap
+    while and lt p endp ne get g_http_req p uchar 34 bound 65536
+      p = add p ulong 1
+    end
+  end
+  if ge p endp
+    hud_send_err t_h_400 ulong 3 fd
+    ret
+  end
+  hs = add p ulong 1
+  he = hs
+  while and lt he endp ne get g_http_req he uchar 34 bound 4096
+    he = add he ulong 1
+  end
+  rc = hex_to_cap_req hs sub he hs
+  if eq rc ERR_OK
+    kpos = hreq_find_sub body_off endp t_h_ktmp
+    if ge kpos long 0
+      p = add ulong kpos len t_h_ktmp
+      while lt p endp bound 65536
+        hs = ulong get g_http_req p
+        if and ne hs ulong 32 ne hs ulong 58
+          if eq hs ulong 116
+            put g_cap 192 xor get g_cap 192 uchar 1
+          end
+          break
+        end
+        p = add p ulong 1
+      end
+    end
+    rc = cap_verify
+  end
+  put g_out_len 0 ulong 0
+  oput uchar 123
+  j_key t_jk_rc
+  odec rc
+  if eq rc ERR_OK
+    j_ckv t_jk_stat t_v_pass
+  else
+    j_ckv t_jk_stat t_jv_tamp
+  end
+  j_cu t_jk_bytes CAPSULE_LEN
+  oput uchar 125
+  hud_send_out_resp t_h_200 t_h_ctj fd
+end
+
+fn hreq_find_hdr_end tot ulong to long
+  i = ulong 0
+  while lt add i ulong 3 tot bound 65536
+    if and eq get g_http_req i uchar 13 eq get g_http_req add i ulong 1 uchar 10
+      if and eq get g_http_req add i ulong 2 uchar 13 eq get g_http_req add i ulong 3 uchar 10
+        ret long add i ulong 4
+      end
+    end
+    i = add i ulong 1
+  end
+  ret long -1
+end
+
+fn hreq_parse_clen hdr_end ulong to ulong
+  i = ulong 0
+  cl_len = len t_h_clh
+  while lt add i cl_len hdr_end bound 65536
+    ok = ulong 1
+    for j ulong cl_len bound 32
+      c = get g_http_req add i j
+      if and ge c uchar 65 le c uchar 90
+        c = add c uchar 32
+      end
+      if ne c get t_h_clh j
+        ok = ulong 0
+        break
+      end
+    end
+    if ne ok ulong 0
+      cur = add i cl_len
+      while and lt cur hdr_end eq get g_http_req cur uchar 32 bound 64
+        cur = add cur ulong 1
+      end
+      v = ulong 0
+      while lt cur hdr_end bound 16
+        ch = get g_http_req cur
+        if or lt ch uchar 48 gt ch uchar 57
+          break
+        end
+        v = add mul v ulong 10 sub ulong ch ulong 48
+        cur = add cur ulong 1
+      end
+      ret v
+    end
+    i = add i ulong 1
+  end
+  ret ulong 0
+end
+
+fn hreq_route_id poff ulong plen ulong to ulong
+  idx = ulong 0
+  pos = ulong 0
+  ok = ulong 1
+  n = len t_h_routes
+  for i ulong n bound 128
+    c = get t_h_routes i
+    if eq c uchar 124
+      if and eq ok ulong 1 eq pos plen
+        ret idx
+      end
+      idx = add idx ulong 1
+      pos = ulong 0
+      ok = ulong 1
+    else
+      if ge pos plen
+        ok = ulong 0
+      else
+        if ne get g_http_req add poff pos c
+          ok = ulong 0
+        end
+      end
+      pos = add pos ulong 1
+    end
+  end
+  ret ulong 99
+end
+
+fn hreq_route is_post ulong poff ulong plen ulong boff ulong blen ulong fd long to void
+  rid = hreq_route_id poff plen
+  if eq is_post ulong 0
+    if or and eq plen ulong 1 eq get g_http_req poff uchar 47 eq rid ulong 0
+      put g_out_len 0 ulong 0
+      ostr t_hud_0
+      ostr t_hud_1
+      ostr t_hud_2
+      hud_send_out_resp t_h_200 t_h_cth fd
+      ret
+    end
+    if eq rid ulong 1
+      put g_out_len 0 ulong 0
+      hud_send_out_resp t_h_204 t_h_empty fd
+      ret
+    end
+    if eq rid ulong 2
+      hud_send_json t_h_200 t_h_hlth fd
+      ret
+    end
+    if eq rid ulong 3
+      hud_send_json t_h_200 t_h_prsts fd
+      ret
+    end
+    if and eq plen ulong 13 hreq_eq_at poff t_h_r_pre add poff plen
+      d = get g_http_req add poff ulong 12
+      if and ge d uchar 49 le d uchar 55
+        hud_send_preset sub ulong d ulong 48 fd
+        ret
+      end
+    end
+    if and ge plen ulong 12 hreq_eq_at poff t_h_r_pre add poff plen
+      hud_send_err t_h_404 ulong 1 fd
+      ret
+    end
+  else
+    if eq rid ulong 4
+      if eq blen ulong 0
+        hud_send_err t_h_400 ulong 2 fd
+        ret
+      end
+      if gt blen IN_CAP
+        blen = IN_CAP
+      end
+      i = ulong 0
+      while lt i blen bound 65536
+        put g_in i get g_http_req add boff i
+        i = add i ulong 1
+      end
+      put g_in_len 0 blen
+      put g_out_len 0 ulong 0
+      if eq app_inspect_run ulong 1 int RC_USAGE
+        hud_send_err t_h_200 ulong 4 fd
+        ret
+      end
+      hud_send_out_resp t_h_200 t_h_ctj fd
+      ret
+    end
+    if eq rid ulong 5
+      hud_handle_verify boff blen fd
+      ret
+    end
+  end
+  hud_send_err t_h_404 ulong 0 fd
+end
+
+fn http_handle_conn cfd long to void
+  tot = ulong 0
+  hend = long -1
+  clen = ulong 0
+  while lt tot ulong 65500 bound 4096
+    r = os_sock_recv cfd tot sub ulong 65500 tot
+    if le r long 0
+      break
+    end
+    tot = add tot ulong r
+    if lt hend long 0
+      hend = hreq_find_hdr_end tot
+      if ge hend long 0
+        clen = hreq_parse_clen ulong hend
+      end
+    end
+    if and ge hend long 0 ge tot add ulong hend clen
+      break
+    end
+  end
+  if lt hend long 0
+    os_sock_close cfd
+    ret
+  end
+  is_post = ulong 0
+  poff = ulong 4
+  if hreq_eq_at ulong 0 t_kw_post tot
+    is_post = ulong 1
+    poff = ulong 5
+  end
+  pend = poff
+  while lt pend tot bound 256
+    ch = get g_http_req pend
+    if or eq ch uchar 32 eq ch uchar 63
+      break
+    end
+    pend = add pend ulong 1
+  end
+  blen = sub tot ulong hend
+  if and gt clen ulong 0 gt blen clen
+    blen = clen
+  end
+  hreq_route is_post poff sub pend poff ulong hend blen cfd
+  os_sock_close cfd
+end
+
+fn http_serve_loop port ulong ip_u32 ulong to int
+  lfd = os_http_listen port ip_u32
+  if lt lfd long 0
+    ret int RC_IO
+  end
+  put g_out_len 0 ulong 0
+  ostr t_h_msg
+  odec port
+  onl
+  oflush
+  while true bound 10000000
+    cfd = os_http_accept lfd
+    if ge cfd long 0
+      http_handle_conn cfd
+    end
+  end
+  os_sock_close lfd
+  ret int RC_OK
+end

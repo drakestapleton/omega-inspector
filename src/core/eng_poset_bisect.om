@@ -1,0 +1,612 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/core/eng_poset_bisect.om -- Paper #17 (1/3-2/3 Narayana, A006455, Fredman P5*, G5* trap, bisect planner).
+
+fn pb_set_2c_a a ulong b ulong fpack ulong to void
+  for i ulong a bound 8
+    if gt i ulong 0
+      put pb_cur_preds i or get pb_cur_preds i shl ulong 1 sub i ulong 1
+    end
+    fv = and shr fpack mul sub sub a ulong 1 i ulong 4 ulong 15
+    for j ulong b bound 8
+      if ge add j ulong 1 fv
+        jv = add a j
+        put pb_cur_preds jv or get pb_cur_preds jv shl ulong 1 i
+      end
+    end
+  end
+end
+
+fn pb_set_2c_b a ulong b ulong gpack ulong to void
+  for j ulong b bound 8
+    jv = add a j
+    if gt j ulong 0
+      put pb_cur_preds jv or get pb_cur_preds jv shl ulong 1 sub jv ulong 1
+    end
+    gv = and shr gpack mul sub sub b ulong 1 j ulong 4 ulong 15
+    for k ulong a bound 8
+      if ge add k ulong 1 gv
+        put pb_cur_preds k or get pb_cur_preds k shl ulong 1 jv
+      end
+    end
+  end
+end
+
+fn pb_check_2c_gen a ulong b ulong fpack ulong gpack ulong exp_e ulong exp_b ulong to ulong
+  n = add a b
+  for i ulong n bound 8
+    put pb_cur_preds i ulong 0
+  end
+  pb_set_2c_a a b fpack
+  pb_set_2c_b a b gpack
+  e = pb_dp_gen n
+  if ne e exp_e
+    ret ulong 2
+  end
+  if ne pb_best_gen n e exp_b
+    ret ulong 3
+  end
+  ret ulong 0
+end
+
+fn pb_verify_pillar1 to ulong
+  if ne pb_check_2c_gen ulong 3 ulong 3 0x234 0x444 ulong 14 ulong 5 ulong 0
+    ret ulong 20
+  end
+  if ne pb_check_2c_gen ulong 3 ulong 3 0x444 0x234 ulong 14 ulong 5 ulong 0
+    ret ulong 26
+  end
+  ret ulong 0
+end
+
+note --- Pillar II: General Upper-Triangular Posets OEIS A006455 ---
+fn pb_dp_gen n ulong to ulong
+  lim = shl ulong 1 n
+  for m ulong lim bound 256
+    put pb_fwd_b m ulong 0
+    put pb_bwd_b m ulong 0
+  end
+  put pb_fwd_b 0 ulong 1
+  for m ulong sub lim ulong 1 bound 256
+    fv = get pb_fwd_b m
+    if gt fv ulong 0
+      for i ulong n bound 8
+        bit = shl ulong 1 i
+        if eq and m bit ulong 0
+          pr = get pb_cur_preds i
+          if eq and m pr pr
+            nm = or m bit
+            put pb_fwd_b nm add get pb_fwd_b nm fv
+          end
+        end
+      end
+    end
+  end
+  put pb_bwd_b sub lim ulong 1 ulong 1
+  mm = sub lim ulong 1
+  while gt mm ulong 0 bound 260
+    mm = sub mm ulong 1
+    acc = ulong 0
+    for i ulong n bound 8
+      bit = shl ulong 1 i
+      if eq and mm bit ulong 0
+        pr = get pb_cur_preds i
+        if eq and mm pr pr
+          acc = add acc get pb_bwd_b or mm bit
+        end
+      end
+    end
+    put pb_bwd_b mm acc
+  end
+  ret get pb_fwd_b sub lim ulong 1
+end
+
+fn pb_pair_gen lim ulong bu ulong uv ulong pu ulong to ulong
+  c = ulong 0
+  for m ulong lim bound 256
+    if eq and m uv ulong 0
+      if eq and m pu pu
+        fv = get pb_fwd_b m
+        bv = get pb_bwd_b or m bu
+        c = add c mul fv bv
+      end
+    end
+  end
+  ret c
+end
+
+fn pb_best_gen_pair n ulong e ulong lim ulong u ulong to ulong
+  bu = shl ulong 1 u
+  pu = get pb_cur_preds u
+  best = ulong 0
+  v = add u ulong 1
+  while lt v n bound 10
+    bv = shl ulong 1 v
+    if eq and get pb_cur_preds v bu ulong 0
+      if eq and pu bv ulong 0
+        c = pb_pair_gen lim bu or bu bv pu
+        mn = c
+        if gt mn sub e c
+          mn = sub e c
+        end
+        if gt mn best
+          best = mn
+        end
+      end
+    end
+    v = add v ulong 1
+  end
+  ret best
+end
+
+fn pb_best_gen n ulong e ulong to ulong
+  lim = shl ulong 1 n
+  best = ulong 0
+  for u ulong n bound 8
+    cand = pb_best_gen_pair n e lim u
+    if gt cand best
+      best = cand
+    end
+  end
+  ret best
+end
+
+fn pb_check_gen_wit n ulong pack ulong exp_e ulong exp_b ulong to ulong
+  for i ulong n bound 8
+    sh = mul sub sub n ulong 1 i ulong 8
+    put pb_cur_preds i and shr pack sh ulong 255
+  end
+  e = pb_dp_gen n
+  if ne e exp_e
+    ret ulong 1
+  end
+  if ne pb_best_gen n e exp_b
+    ret ulong 2
+  end
+  ret ulong 0
+end
+
+fn pb_verify_pillar2 to ulong
+  if ne pb_check_gen_wit ulong 3 ulong 0x000000 ulong 6 ulong 3 ulong 0
+    ret ulong 41
+  end
+  if ne pb_check_gen_wit ulong 4 ulong 0x00010004 ulong 6 ulong 3 ulong 0
+    ret ulong 43
+  end
+  if ne pb_check_gen_wit ulong 5 ulong 0x0001000504 ulong 16 ulong 8 ulong 0
+    ret ulong 45
+  end
+  if ne pb_check_gen_wit ulong 7 0x00000203060f3f ulong 14 ulong 5 ulong 0
+    ret ulong 52
+  end
+  if ne pb_check_gen_wit ulong 8 0x00000203060b173f ulong 45 ulong 16 ulong 0
+    ret ulong 53
+  end
+  ret ulong 0
+end
+
+note --- Pillar III: Fredman Obstruction P_5* & 1-Bit Entropy Trap G_5* ---
+fn pb_rk_of p ulong x ulong to ulong
+  ret and shr p mul x ulong 3 ulong 7
+end
+
+fn pb_init_perms5 to void
+  idx = ulong 0
+  for a ulong 5
+    for b ulong 5
+      if ne b a
+        for c ulong 5
+          if and ne c a ne c b
+            for d ulong 5
+              if and ne d a and ne d b ne d c
+                e = sub ulong 10 add add a b add c d
+                put pb_perms5 idx or or a shl b ulong 3 or shl c ulong 6 or shl d ulong 9 shl e ulong 12
+                idx = add idx ulong 1
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+fn pb_filter_sub base ulong cnt ulong u ulong v ulong dir ulong dst ulong to ulong
+  ocnt = ulong 0
+  for i ulong cnt bound 256
+    p = get pb_sub_buf add base i
+    ru = pb_rk_of p u
+    rv = pb_rk_of p v
+    take = ulong 0
+    if eq dir ulong 0
+      if lt ru rv
+        take = ulong 1
+      end
+    else
+      if gt ru rv
+        take = ulong 1
+      end
+    end
+    if eq take ulong 1
+      put pb_sub_buf add dst ocnt p
+      ocnt = add ocnt ulong 1
+    end
+  end
+  ret ocnt
+end
+
+fn pb_ceil_log2 cnt ulong to ulong
+  if le cnt ulong 1
+    ret ulong 0
+  end
+  r = ulong 0
+  x = sub cnt ulong 1
+  while gt x ulong 0 bound 8
+    x = shr x ulong 1
+    r = add r ulong 1
+  end
+  ret r
+end
+
+fn pb_can_beat cy ulong cn ulong best ulong to bool
+  if lt best ulong 2
+    ret false
+  end
+  cap = shl ulong 1 sub best ulong 2
+  ret and le cy cap le cn cap
+end
+
+fn pb_minimax_c base ulong cnt ulong free_off ulong n ulong to ulong
+  if le cnt ulong 1
+    ret ulong 0
+  end
+  if eq cnt ulong 2
+    ret ulong 1
+  end
+  if gt add free_off cnt ulong 4096
+    ret ulong 9
+  end
+  best = ulong 9
+  for u ulong n bound 5
+    v = add u ulong 1
+    while lt v n bound 6
+      cy = pb_filter_sub base cnt u v ulong 0 free_off
+      if and gt cy ulong 0 lt cy cnt
+        if pb_can_beat cy sub cnt cy best
+          cn = pb_filter_sub base cnt u v ulong 1 add free_off cy
+          d1 = pb_minimax_c free_off cy add free_off cnt n
+          if lt add ulong 1 d1 best
+            d2 = pb_minimax_c add free_off cy cn add free_off cnt n
+            if gt d2 d1
+              d1 = d2
+            end
+            if lt add ulong 1 d1 best
+              best = add ulong 1 d1
+              if le best pb_ceil_log2 cnt
+                ret best
+              end
+            end
+          end
+        end
+      end
+      v = add v ulong 1
+    end
+  end
+  ret best
+end
+
+fn pb_load_g5_preds to ulong
+  put pb_cur_preds 0 ulong 0
+  put pb_cur_preds 1 ulong 1
+  put pb_cur_preds 2 ulong 0
+  put pb_cur_preds 3 ulong 5
+  put pb_cur_preds 4 ulong 4
+  ret ulong 5
+end
+
+fn pb_perm_matches_preds p ulong n ulong to bool
+  k = n
+  while lt k ulong 5 bound 5
+    if ne pb_rk_of p k k
+      ret false
+    end
+    k = add k ulong 1
+  end
+  for v ulong n bound 5
+    pr = get pb_cur_preds v
+    rv = pb_rk_of p v
+    for u ulong n bound 5
+      if ne and pr shl ulong 1 u ulong 0
+        if ge pb_rk_of p u rv
+          ret false
+        end
+      end
+    end
+  end
+  ret true
+end
+
+fn pb_load_exact_exts n ulong to ulong
+  cnt = ulong 0
+  for i ulong 120
+    p = get pb_perms5 i
+    if pb_perm_matches_preds p n
+      put pb_sub_buf cnt p
+      cnt = add cnt ulong 1
+    end
+  end
+  ret cnt
+end
+
+fn pb_verify_pillar3 to ulong
+  pb_init_perms5
+  put pb_cur_preds 0 ulong 0
+  put pb_cur_preds 1 ulong 1
+  put pb_cur_preds 2 ulong 0
+  put pb_cur_preds 3 ulong 7
+  put pb_cur_preds 4 ulong 5
+  if ne pb_load_exact_exts ulong 5 ulong 8
+    ret ulong 71
+  end
+  if ne pb_minimax_c ulong 0 ulong 8 ulong 8 ulong 5 ulong 4
+    ret ulong 72
+  end
+  z = pb_load_g5_preds
+  if ne pb_load_exact_exts ulong 5 ulong 16
+    ret ulong 73
+  end
+  if or ne pb_filter_sub ulong 0 ulong 16 ulong 0 ulong 2 ulong 0 ulong 16 ulong 8 ne pb_filter_sub ulong 0 ulong 16 ulong 0 ulong 2 ulong 1 ulong 24 ulong 8
+    ret ulong 74
+  end
+  if or ne pb_minimax_c ulong 16 ulong 8 ulong 32 ulong 5 ulong 3 ne pb_minimax_c ulong 24 ulong 8 ulong 32 ulong 5 ulong 3
+    ret ulong 76
+  end
+  if or ne pb_filter_sub ulong 0 ulong 16 ulong 1 ulong 4 ulong 0 ulong 16 ulong 8 ne pb_filter_sub ulong 0 ulong 16 ulong 1 ulong 4 ulong 1 ulong 24 ulong 8
+    ret ulong 78
+  end
+  if or ne pb_minimax_c ulong 16 ulong 8 ulong 32 ulong 5 ulong 4 ne pb_minimax_c ulong 24 ulong 8 ulong 32 ulong 5 ulong 4
+    ret ulong 80
+  end
+  ret ulong 0
+end
+
+fn pb_verify_all to ulong
+  rc = pb_verify_pillar1
+  if ne rc ulong 0
+    ret rc
+  end
+  rc = pb_verify_pillar2
+  if ne rc ulong 0
+    ret rc
+  end
+  ret pb_verify_pillar3
+end
+
+note --- Generalized Active Bisection Planner (avoids G_5* Shannon entropy trap) ---
+fn pb_eval_minimax_pair u ulong v ulong e ulong n ulong to void
+  cy = pb_filter_sub ulong 0 e u v ulong 0 e
+  if or eq cy ulong 0 eq cy e
+    ret
+  end
+  cn = pb_filter_sub ulong 0 e u v ulong 1 add e cy
+  nf = add e e
+  mx = pb_minimax_c e cy nf n
+  d2 = pb_minimax_c add e cy cn nf n
+  if gt d2 mx
+    mx = d2
+  end
+  mx = add ulong 1 mx
+  mn = cy
+  if lt cn mn
+    mn = cn
+  end
+  take = ulong 0
+  if lt mx get pb_plan 6
+    take = ulong 1
+  end
+  if eq mx get pb_plan 6
+    if gt mn get pb_plan 7
+      take = ulong 1
+    end
+  end
+  if eq take ulong 1
+    put pb_plan 2 u
+    put pb_plan 3 v
+    put pb_plan 4 cy
+    put pb_plan 5 cn
+    put pb_plan 6 mx
+    put pb_plan 7 mn
+  end
+  if ge mn get pb_plan 11
+    if gt mx get pb_plan 10
+      put pb_plan 9 u
+      put pb_plan 10 mx
+      put pb_plan 11 mn
+    end
+  end
+end
+
+fn pb_plan_bisect_dp n ulong e ulong to void
+  lim = shl ulong 1 n
+  for u ulong n bound 8
+    bu = shl ulong 1 u
+    pu = get pb_cur_preds u
+    v = add u ulong 1
+    while lt v n bound 10
+      bv = shl ulong 1 v
+      if eq and get pb_cur_preds v bu ulong 0
+        if eq and pu bv ulong 0
+          c = pb_pair_gen lim bu or bu bv pu
+          mn = c
+          if lt sub e c mn
+            mn = sub e c
+          end
+          if gt mn get pb_plan 7
+            put pb_plan 2 u
+            put pb_plan 3 v
+            put pb_plan 4 c
+            put pb_plan 5 sub e c
+            put pb_plan 7 mn
+          end
+        end
+      end
+      v = add v ulong 1
+    end
+  end
+end
+
+fn pb_plan_bisect n ulong to ulong
+  for i ulong 12
+    put pb_plan i ulong 0
+  end
+  if or lt n ulong 2 gt n ulong 8
+    ret RC_USAGE
+  end
+  e = pb_dp_gen n
+  put pb_plan 0 n
+  put pb_plan 1 e
+  if le e ulong 1
+    ret RC_OK
+  end
+  if le n ulong 5
+    pb_init_perms5
+    cnt = pb_load_exact_exts n
+    put pb_plan 6 ulong 99
+    put pb_plan 7 ulong 0
+    put pb_plan 10 ulong 0
+    put pb_plan 11 ulong 0
+    for u ulong n bound 5
+      v = add u ulong 1
+      while lt v n bound 6
+        pb_eval_minimax_pair u v cnt n
+        v = add v ulong 1
+      end
+    end
+    if and ge get pb_plan 11 get pb_plan 7 gt get pb_plan 10 get pb_plan 6
+      put pb_plan 8 ulong 1
+    end
+  else
+    pb_plan_bisect_dp n e
+  end
+  ret RC_OK
+end
+
+fn pb_trace_match_par dst_idx ulong pval ulong dn ulong to ulong
+  if eq pval ulong 0
+    ret ulong 0
+  end
+  found = ulong 0
+  for j ulong dn bound 8
+    if ne j dst_idx
+      qr = get cf_dag_ids j
+      if or eq pval get tr_req_hopa qr eq pval get tr_req_hopb qr
+        put pb_cur_preds dst_idx or get pb_cur_preds dst_idx shl ulong 1 j
+        found = ulong 1
+      end
+    end
+  end
+  ret found
+end
+
+fn pb_load_poset_from_trace to ulong
+  cnt = get tr_meta 0
+  if eq cnt ulong 0
+    ret pb_load_g5_preds
+  end
+  dn = ulong 0
+  for r ulong OT_MAX_REQ
+    if ne get tr_req_seen r uchar 0
+      if lt dn ulong 8
+        put cf_dag_ids dn r
+        dn = add dn ulong 1
+      end
+    end
+  end
+  if lt dn ulong 2
+    ret pb_load_g5_preds
+  end
+  for i ulong 8
+    put pb_cur_preds i ulong 0
+  end
+  has_edge = ulong 0
+  for i ulong dn bound 8
+    rid = get cf_dag_ids i
+    if ne pb_trace_match_par i get tr_req_para rid dn ulong 0
+      has_edge = ulong 1
+    end
+    if ne get tr_req_has_b rid uchar 0
+      if ne pb_trace_match_par i get tr_req_parb rid dn ulong 0
+        has_edge = ulong 1
+      end
+    end
+  end
+  if eq has_edge ulong 0
+    ret pb_load_g5_preds
+  end
+  ret dn
+end
+
+fn pb_load_poset_from_dag to ulong
+  dn = get cf_dag_st 0
+  if or lt dn ulong 2 gt dn ulong 8
+    ret pb_load_g5_preds
+  end
+  for i ulong dn bound 8
+    pm = ulong 0
+    for j ulong dn bound 8
+      if and ne i j ne get cf_deps cf_idx j i ulong 0
+        pm = or pm shl ulong 1 j
+      end
+    end
+    put pb_cur_preds i pm
+  end
+  ret dn
+end
+
+fn pb_try_poset_edge cur ulong endp ulong pn ulong to void
+  if ge add cur ulong 2 endp
+    ret
+  end
+  if ne get g_in add cur ulong 1 uchar 60
+    ret
+  end
+  c0 = get g_in cur
+  c2 = get g_in add cur ulong 2
+  if and and ge c0 uchar 48 le c0 uchar 55 and ge c2 uchar 48 le c2 uchar 55
+    u = sub ulong c0 ulong 48
+    v = sub ulong c2 ulong 48
+    if and lt u pn and lt v pn ne u v
+      put pb_cur_preds v or get pb_cur_preds v shl ulong 1 u
+    end
+  end
+end
+
+fn pb_load_poset_from_text off ulong n ulong to ulong
+  for i ulong 16
+    put pb_cur_preds i ulong 0
+  end
+  pn = ulong 5
+  endp = add off n
+  cur = off
+  while lt cur endp bound 8192
+    ch = get g_in cur
+    if eq ch uchar 35
+      while and lt cur endp ne get g_in cur uchar 10 bound 8192
+        cur = add cur ulong 1
+      end
+    else
+      if in_eq_at cur t_kw_npos
+        p = add cur ulong 2
+        if lt p endp
+          d = get g_in p
+          if and ge d uchar 50 le d uchar 56
+            pn = sub ulong d ulong 48
+          end
+        end
+      else
+        pb_try_poset_edge cur endp pn
+      end
+      cur = add cur ulong 1
+    end
+  end
+  ret pn
+end

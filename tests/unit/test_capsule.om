@@ -1,0 +1,24 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note tests/unit/test_capsule.om -- Pure-OM-2 unit test for 672-byte OMSC01 capsule & rc=61..66.
+
+fn main to int
+  rc = cap_verify_all
+  if ne rc ulong 0
+    ret int rc
+  end
+  cap_build_for_audit ENG_POSET RC_OK ulong 0 ulong 2 ulong 0x12345678
+  if ne cap_verify ERR_OK
+    ret 21
+  end
+  cap_copy_tmp ulong 1
+  put g_cap 192 xor get g_cap 192 uchar 1
+  if ne cap_verify ERR_TAMPER
+    ret 22
+  end
+  cap_copy_tmp ulong 0
+  cap_put32 ulong 8 ulong 15
+  if ne cap_verify ERR_UNSEALED_PUB
+    ret 23
+  end
+  ret 0
+end

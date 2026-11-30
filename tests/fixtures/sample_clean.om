@@ -1,0 +1,17 @@
+note Clean pure OM-2 fixture
+fn helper a ulong b ulong to ulong
+  if gt a b
+    ret sub a b
+  end
+  ret add a b
+end
+
+fn main to int
+  x = ulong 10
+  y = ulong 3
+  r = helper x y
+  if eq r ulong 7
+    ret 0
+  end
+  ret 1
+end

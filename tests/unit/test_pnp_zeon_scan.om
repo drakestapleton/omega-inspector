@@ -1,0 +1,109 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note tests/unit/test_pnp_zeon_scan.om -- Pure-OM-2 unit test for Paper #18 & static .om scanner.
+
+text t_ut_4cnf "p cnf 4 4\n1 2 3 4 0\n-1 0\n-2 0\n-3 0\n"
+text t_ut_v13cnf "p cnf 13 2\n13 1 0\n-1 0\n"
+text t_ut_ind_retry "fn helper to void\n  arr = new uchar 4 0\n  w = write 1 arr 0 1\nend\nfn loop to void\n  while true\n    helper\n  end\nend\n"
+
+fn ut_copy_text s view uchar * to ulong
+  n = len s
+  for i ulong n bound 512
+    put g_in i get s i
+  end
+  ret n
+end
+
+fn main to int
+  rc = pz_verify_all
+  if ne rc ulong 0
+    ret int rc
+  end
+  note Test CNF buffer analyzer on 3-CNF Witt ghost fixture (t_demo_cnf)
+  n = len t_demo_cnf
+  for i ulong n bound 256
+    put g_in i get t_demo_cnf i
+  end
+  if ne pz_analyze_cnf ulong 0 n ulong 1 RC_OK
+    ret 41
+  end
+  if ne get pz_cnf_meta 2 ulong 3
+    ret 42
+  end
+  if ne get pz_cnf_meta 5 ulong 1
+    ret 43
+  end
+  if ne get pz_np_res 3 long 1
+    ret 44
+  end
+
+  note Test static .om scanner on t_help-free clean snippet vs flawed snippet
+  note Clean snippet: "fn f x ulong to ulong\nret x\nend\n"
+  put g_in 0 uchar 102
+  put g_in 1 uchar 110
+  put g_in 2 uchar 32
+  put g_in 3 uchar 102
+  put g_in 4 uchar 32
+  put g_in 5 uchar 120
+  put g_in 6 uchar 32
+  put g_in 7 uchar 117
+  put g_in 8 uchar 108
+  put g_in 9 uchar 111
+  put g_in 10 uchar 110
+  put g_in 11 uchar 103
+  put g_in 12 uchar 32
+  put g_in 13 uchar 116
+  put g_in 14 uchar 111
+  put g_in 15 uchar 32
+  put g_in 16 uchar 117
+  put g_in 17 uchar 108
+  put g_in 18 uchar 111
+  put g_in 19 uchar 110
+  put g_in 20 uchar 103
+  put g_in 21 uchar 10
+  put g_in 22 uchar 101
+  put g_in 23 uchar 110
+  put g_in 24 uchar 100
+  put g_in 25 uchar 10
+  if ne pz_scan_om ulong 0 ulong 26 ulong 1 RC_OK
+    ret 45
+  end
+  if ne get pz_scan_st 0 ulong 1
+    ret 46
+  end
+  note Append "global g ulong 1\n" after fn -> decl_after_fn == 1, strict rc=5
+  put g_in 26 uchar 103
+  put g_in 27 uchar 108
+  put g_in 28 uchar 111
+  put g_in 29 uchar 98
+  put g_in 30 uchar 97
+  put g_in 31 uchar 108
+  put g_in 32 uchar 32
+  put g_in 33 uchar 103
+  put g_in 34 uchar 10
+  if ne pz_scan_om ulong 0 ulong 35 ulong 1 RC_RESIDUAL_RETRY
+    ret 47
+  end
+  if ne get pz_scan_st 5 ulong 1
+    ret 48
+  end
+
+  note Regression: 4-literal CNF & var>12 CNF rejected with RC_USAGE (2)
+  n4 = ut_copy_text t_ut_4cnf
+  if ne pz_analyze_cnf ulong 0 n4 ulong 1 RC_USAGE
+    ret 49
+  end
+  n13 = ut_copy_text t_ut_v13cnf
+  if ne pz_analyze_cnf ulong 0 n13 ulong 1 RC_USAGE
+    ret 50
+  end
+
+  note Regression: indirect retry loop (while calling helper that calls write)
+  ni = ut_copy_text t_ut_ind_retry
+  if ne pz_scan_om ulong 0 ni ulong 1 RC_RESIDUAL_RETRY
+    ret 51
+  end
+  if lt get pz_scan_st 15 ulong 1
+    ret 52
+  end
+  ret 0
+end

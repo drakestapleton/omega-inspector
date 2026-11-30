@@ -1,0 +1,385 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/os/os_linux.om -- Pure Linux AArch64 OS shim (omc static ELF).
+
+text t_self_exe  "/proc/self/exe"
+text t_probe_arg "--sandbox-probe"
+
+fn os_argc to ulong
+  c = argcnt
+  if le c long 0
+    ret ulong 0
+  end
+  ret ulong c
+end
+
+fn os_argv idx ulong to long
+  n = argread idx g_arg_tmp 0 1023
+  if gt n long 0
+    put g_arg_tmp_len 0 ulong n
+  else
+    put g_arg_tmp_len 0 ulong 0
+  end
+  ret n
+end
+
+fn os_read_stdin to long
+  tot = ulong 0
+  while lt tot IN_CAP bound 2097152
+    k = read 0 g_in tot sub IN_CAP tot
+    if le k long 0
+      if lt k long 0
+        if eq tot ulong 0
+          put g_in_len 0 ulong 0
+          ret k
+        end
+      end
+      break
+    end
+    tot = add tot ulong k
+  end
+  put g_in_len 0 tot
+  ret long tot
+end
+
+fn os_read_file to long
+  plen = get g_path_len 0
+  if or eq plen ulong 0 gt plen ulong 1023
+    ret long -1
+  end
+  fd = fopen g_path 0 plen 0 0
+  if lt fd long 0
+    ret long -1
+  end
+  tot = ulong 0
+  while lt tot IN_CAP bound 2097152
+    k = read int fd g_in tot sub IN_CAP tot
+    if le k long 0
+      if lt k long 0
+        if eq tot ulong 0
+          cl = fclose int fd
+          put g_in_len 0 ulong 0
+          ret long -1
+        end
+      end
+      break
+    end
+    tot = add tot ulong k
+  end
+  cl = fclose int fd
+  put g_in_len 0 tot
+  ret long tot
+end
+
+fn os_write_cap_file to long
+  plen = get g_cap_path_len 0
+  if or eq plen ulong 0 gt plen ulong 1023
+    ret long -1
+  end
+  fd = fopen g_cap_path 0 plen 577 420
+  if lt fd long 0
+    ret long -1
+  end
+  sent = ulong 0
+  while lt sent CAPSULE_LEN bound 672
+    w = write int fd g_cap sent sub CAPSULE_LEN sent
+    if le w long 0
+      cl = fclose int fd
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  fs = fsync int fd
+  cl = fclose int fd
+  if lt fs long 0
+    ret long -1
+  end
+  ret long 0
+end
+
+fn os_write_stdout_out n ulong to long
+  sent = ulong 0
+  while lt sent n bound 65536
+    w = write 1 g_out sent sub n sent
+    if le w long 0
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  ret long sent
+end
+
+fn os_write_gen_stdout to long
+  n = get g_gen_len 0
+  sent = ulong 0
+  while lt sent n bound 131072
+    w = write 1 g_gen sent sub n sent
+    if le w long 0
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  ret long sent
+end
+
+fn os_write_cap_stdout to long
+  sent = ulong 0
+  while lt sent CAPSULE_LEN bound 672
+    w = write 1 g_cap sent sub CAPSULE_LEN sent
+    if le w long 0
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  ret long sent
+end
+
+fn os_write_stderr_text s view uchar * to long
+  n = len s
+  sent = ulong 0
+  while lt sent n bound 4096
+    w = write 2 s sent sub n sent
+    if le w long 0
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  ret long sent
+end
+
+fn os_monons to ulong
+  t = monons
+  if le t long 0
+    ret ulong 1
+  end
+  ret ulong t
+end
+
+fn os_stdin_is_tty to ulong
+  sk = fseek 0 0 1
+  if ge sk long 0
+    ret ulong 0
+  end
+  fs = fstat 0 g_os_stat 0 128
+  if lt fs long 0
+    ret ulong 0
+  end
+  m0 = ulong get g_os_stat 16
+  m1 = ulong get g_os_stat 17
+  mode = or m0 shl m1 8
+  if ne and mode 61440 8192
+    ret ulong 0
+  end
+  for i ulong 8
+    put g_os_poll i uchar 0
+  end
+  put g_os_poll 4 uchar 1
+  pr = pollfds g_os_poll 0 8 0
+  if eq pr long 0
+    ret ulong 1
+  end
+  ret ulong 0
+end
+
+fn os_write_in_file n ulong to long
+  plen = get g_path_len 0
+  if or eq plen ulong 0 gt plen ulong 1023
+    ret long -1
+  end
+  if gt n IN_CAP
+    ret long -1
+  end
+  fd = fopen g_path 0 plen 577 420
+  if lt fd long 0
+    ret long -1
+  end
+  sent = ulong 0
+  while lt sent n bound 2097152
+    w = write int fd g_in sent sub n sent
+    if le w long 0
+      cl = fclose int fd
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  fs = fsync int fd
+  cl = fclose int fd
+  if lt fs long 0
+    ret long -1
+  end
+  ret long 0
+end
+
+fn os_http_listen port ulong ip_u32 ulong to long
+  fd = socknew int 2 int 1 int 0
+  if lt fd long 0
+    ret fd
+  end
+  one = new uchar 4 0
+  put one ulong 0 uchar 1
+  so = sockopt int fd int 1 int 2 one ulong 0 ulong 4
+  sa = new uchar 16 0
+  put sa ulong 0 uchar 2
+  put sa ulong 1 uchar 0
+  put sa ulong 2 uchar and shr port ulong 8 ulong 255
+  put sa ulong 3 uchar and port ulong 255
+  put sa ulong 4 uchar and shr ip_u32 ulong 24 ulong 255
+  put sa ulong 5 uchar and shr ip_u32 ulong 16 ulong 255
+  put sa ulong 6 uchar and shr ip_u32 ulong 8 ulong 255
+  put sa ulong 7 uchar and ip_u32 ulong 255
+  br = bind int fd sa ulong 0 ulong 16
+  if lt br long 0
+    cl = fclose int fd
+    ret br
+  end
+  lr = listen int fd int 32
+  if lt lr long 0
+    cl = fclose int fd
+    ret lr
+  end
+  ret fd
+end
+
+fn os_http_accept lfd long to long
+  ret accept int lfd int 0
+end
+
+fn os_sock_recv fd long off ulong nmax ulong to long
+  if or eq nmax ulong 0 gt add off nmax ulong 65536
+    ret long -1
+  end
+  ret recv int fd g_http_req off nmax int 0
+end
+
+fn os_sock_send fd long n ulong to long
+  sent = ulong 0
+  while lt sent n bound 65536
+    w = send int fd g_out sent sub n sent int 16384
+    if le w long 0
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  ret long sent
+end
+
+fn os_sock_close fd long to void
+  cl = fclose int fd
+end
+
+fn lx_pfd_at p view uchar 8 idx ulong to int
+  o = mul idx ulong 4
+  b0 = ulong get p o
+  b1 = shl ulong get p add o ulong 1 ulong 8
+  b2 = shl ulong get p add o ulong 2 ulong 16
+  b3 = shl ulong get p add o ulong 3 ulong 24
+  ret int or or b0 b1 or b2 b3
+end
+
+fn lx_pack_exec_pkt rl ulong to ulong
+  put g_exec_pkt 0 uchar 2
+  put g_exec_pkt 1 uchar 0
+  put g_exec_pkt 2 uchar and rl ulong 255
+  put g_exec_pkt 3 uchar and shr rl ulong 8 ulong 255
+  pos = ulong 4
+  for i ulong rl bound 512
+    put g_exec_pkt pos get g_exec_path i
+    pos = add pos ulong 1
+  end
+  al = len t_probe_arg
+  put g_exec_pkt pos uchar and al ulong 255
+  put g_exec_pkt add pos ulong 1 uchar and shr al ulong 8 ulong 255
+  pos = add pos ulong 2
+  for j ulong al bound 32
+    put g_exec_pkt pos get t_probe_arg j
+    pos = add pos ulong 1
+  end
+  ret pos
+end
+
+fn lx_prep_probe_req pn ulong to ulong
+  rl = readlnk t_self_exe ulong 0 len t_self_exe g_exec_path ulong 0 ulong 511
+  if le rl long 0
+    rl = argread ulong 0 g_exec_path ulong 0 ulong 511
+  end
+  if le rl long 0
+    ret ulong 0
+  end
+  pkt_len = lx_pack_exec_pkt ulong rl
+  put g_exec_res 0 uchar 79
+  put g_exec_res 1 uchar 77
+  put g_exec_res 2 uchar 80
+  put g_exec_res 3 uchar 66
+  put g_exec_res 4 uchar pn
+  for i ulong 8
+    put g_exec_res add ulong 5 i uchar and get pb_cur_preds i ulong 255
+  end
+  ret pkt_len
+end
+
+fn lx_drain_probe pid long in_r int in_w int out_r int out_w int to long
+  cl = fclose in_r
+  cl = fclose out_w
+  w = write in_w g_exec_res ulong 0 ulong 16
+  cl = fclose in_w
+  tot = ulong 0
+  while lt tot ulong 96 bound 128
+    k = read out_r g_exec_res tot sub ulong 96 tot
+    if le k long 0
+      break
+    end
+    tot = add tot ulong k
+  end
+  cl = fclose out_r
+  wst = new uchar 4 0
+  if lt waitpid int pid wst ulong 0 ulong 4 int 0 long 0
+    ret long -1
+  end
+  w0 = and ulong get wst 0 ulong 127
+  w1 = get wst 1
+  if or ne w0 ulong 0 ne w1 uchar 0
+    ret long -1
+  end
+  if ne tot ulong 96
+    ret long -1
+  end
+  ret long 0
+end
+
+fn os_execpure_bisect_probe pn ulong to long
+  pkt_len = lx_prep_probe_req pn
+  if eq pkt_len ulong 0
+    ret long -1
+  end
+  in_pfd = new uchar 8 0
+  out_pfd = new uchar 8 0
+  if lt pipefds in_pfd ulong 0 ulong 8 int 524288 long 0
+    ret long -1
+  end
+  if lt pipefds out_pfd ulong 0 ulong 8 int 524288 long 0
+    c0 = fclose lx_pfd_at in_pfd ulong 0
+    c1 = fclose lx_pfd_at in_pfd ulong 1
+    ret long -1
+  end
+  pid = fork
+  if lt pid long 0
+    ret long -1
+  end
+  if eq pid long 0
+    c1 = fclose lx_pfd_at in_pfd ulong 1
+    c2 = fclose lx_pfd_at out_pfd ulong 0
+    d0 = dupfd lx_pfd_at in_pfd ulong 0 int 0 int 0
+    d1 = dupfd lx_pfd_at out_pfd ulong 1 int 1 int 0
+    d2 = dupfd lx_pfd_at out_pfd ulong 1 int 2 int 0
+    ep = execpure g_exec_pkt ulong 0 pkt_len
+    exit 127
+  end
+  ret lx_drain_probe pid lx_pfd_at in_pfd ulong 0 lx_pfd_at in_pfd ulong 1 lx_pfd_at out_pfd ulong 0 lx_pfd_at out_pfd ulong 1
+end
+
+fn os_read_probe_stdin n ulong to long
+  ret read 0 g_exec_res ulong 0 n
+end
+
+fn os_write_probe_stdout n ulong to long
+  ret write 1 g_exec_res ulong 0 n
+end

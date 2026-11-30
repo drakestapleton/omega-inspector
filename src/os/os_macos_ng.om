@@ -1,0 +1,343 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/os/os_macos_ng.om -- Pure target macos (@ng a64 macho) OS & loopback socket shim.
+
+global ng_rg      uchar 128
+global ng_nm      uchar 256
+global ng_fn      ulong 20
+global ng_inited  ulong 1
+
+text ng_syms "_NSGetArgc|_NSGetArgv|memcpy|strlen|open|creat|close|fsync|isatty|signal|socket|setsockopt|bind|listen|accept|recv|send|"
+
+fn ng_p64 o ulong v ulong to void
+  for i ulong 8
+    put ng_rg add o i uchar and shr v mul i ulong 8 ulong 255
+  end
+end
+
+fn ng_s32 r long to long
+  u = and bitcast ulong r ulong 4294967295
+  if ge u ulong 2147483648
+    ret sub long u long 4294967296
+  end
+  ret long u
+end
+
+fn ng_u64_buf b view uchar 8 nb ulong to ulong
+  acc = ulong 0
+  for i ulong nb bound 8
+    acc = or acc shl ulong get b i mul i ulong 8
+  end
+  ret acc
+end
+
+fn ng_call0 idx ulong to long
+  ng_p64 ulong 120 ulong 0
+  ret libcall get ng_fn idx ng_rg ulong 0 ulong 128
+end
+
+fn ng_call1 idx ulong a0 ulong to long
+  ng_p64 ulong 0 a0
+  ret ng_call0 idx
+end
+
+fn ng_call2 idx ulong a0 ulong a1 ulong to long
+  ng_p64 ulong 0 a0
+  ng_p64 ulong 8 a1
+  ret ng_call0 idx
+end
+
+fn ng_call3 idx ulong a0 ulong a1 ulong a2 ulong to long
+  ng_p64 ulong 16 a2
+  ret ng_call2 idx a0 a1
+end
+
+fn ng_call4 idx ulong a0 ulong a1 ulong a2 ulong a3 ulong to long
+  ng_p64 ulong 24 a3
+  ret ng_call3 idx a0 a1 a2
+end
+
+fn ng_ensure_init to void
+  if ne get ng_inited 0 ulong 0
+    ret
+  end
+  idx = ulong 0
+  j = ulong 0
+  sn = len ng_syms
+  for i ulong sn bound 256
+    c = get ng_syms i
+    if eq c uchar 124
+      put ng_nm j uchar 0
+      ng_p64 ulong 0 ulong 18446744073709551614
+      ng_p64 ulong 8 bitcast ulong libptr ng_nm ulong 0 ulong 256
+      put ng_fn idx bitcast ulong libcall bitcast ulong libfn int 1 ng_rg ulong 0 ulong 128
+      idx = add idx ulong 1
+      j = ulong 0
+    else
+      put ng_nm j c
+      j = add j ulong 1
+    end
+  end
+  ig = ng_call2 ulong 9 ulong 13 ulong 1
+  put ng_inited 0 ulong 1
+end
+
+fn ng_close fd int to void
+  r = ng_call1 ulong 6 ulong fd
+end
+
+fn os_argc to ulong
+  ng_ensure_init
+  p = bitcast ulong ng_call0 ulong 0
+  if eq p ulong 0
+    ret ulong 0
+  end
+  buf = new uchar 8 0
+  r = ng_call3 ulong 2 bitcast ulong libptr buf ulong 0 ulong 8 p ulong 4
+  ret ng_u64_buf buf ulong 4
+end
+
+fn ng_deref64 addr ulong to ulong
+  buf = new uchar 8 0
+  r = ng_call3 ulong 2 bitcast ulong libptr buf ulong 0 ulong 8 addr ulong 8
+  ret ng_u64_buf buf ulong 8
+end
+
+fn os_argv idx ulong to long
+  ng_ensure_init
+  put g_arg_tmp_len 0 ulong 0
+  if ge idx os_argc
+    ret long -1
+  end
+  pa = bitcast ulong ng_call0 ulong 1
+  if eq pa ulong 0
+    ret long -1
+  end
+  argv_p = ng_deref64 pa
+  if eq argv_p ulong 0
+    ret long -1
+  end
+  sp = ng_deref64 add argv_p mul idx ulong 8
+  if eq sp ulong 0
+    ret long -1
+  end
+  sl = bitcast ulong ng_call1 ulong 3 sp
+  if gt sl ulong 1023
+    sl = ulong 1023
+  end
+  if gt sl ulong 0
+    r = ng_call3 ulong 2 bitcast ulong libptr g_arg_tmp ulong 0 ulong 1024 sp sl
+  end
+  put g_arg_tmp sl uchar 0
+  put g_arg_tmp_len 0 sl
+  ret long sl
+end
+
+fn ng_read_g_in fd int to long
+  tot = ulong 0
+  while lt tot IN_CAP bound 2097152
+    k = read fd g_in tot sub IN_CAP tot
+    if le k long 0
+      if and lt k long 0 eq tot ulong 0
+        put g_in_len 0 ulong 0
+        ret long -1
+      end
+      break
+    end
+    tot = add tot ulong k
+  end
+  put g_in_len 0 tot
+  ret long tot
+end
+
+fn os_read_stdin to long
+  ret ng_read_g_in int 0
+end
+
+fn os_read_file to long
+  ng_ensure_init
+  plen = get g_path_len 0
+  if or eq plen ulong 0 gt plen ulong 1023
+    ret long -1
+  end
+  put g_path plen uchar 0
+  fd = ng_s32 ng_call2 ulong 4 bitcast ulong libptr g_path ulong 0 add plen ulong 1 ulong 0
+  if lt fd long 0
+    ret long -1
+  end
+  tot = ng_read_g_in int fd
+  ng_close int fd
+  ret tot
+end
+
+fn ng_creat_write is_cap ulong n ulong to long
+  ng_ensure_init
+  plen = get g_path_len 0
+  if ne is_cap ulong 0
+    plen = get g_cap_path_len 0
+  end
+  if or eq plen ulong 0 gt plen ulong 1023
+    ret long -1
+  end
+  fd = long -1
+  if ne is_cap ulong 0
+    put g_cap_path plen uchar 0
+    fd = ng_s32 ng_call2 ulong 5 bitcast ulong libptr g_cap_path ulong 0 add plen ulong 1 ulong 420
+  else
+    put g_path plen uchar 0
+    fd = ng_s32 ng_call2 ulong 5 bitcast ulong libptr g_path ulong 0 add plen ulong 1 ulong 420
+  end
+  if lt fd long 0
+    ret long -1
+  end
+  sent = ulong 0
+  while lt sent n bound 2097152
+    w = long 0
+    if ne is_cap ulong 0
+      w = write int fd g_cap sent sub n sent
+    else
+      w = write int fd g_in sent sub n sent
+    end
+    if le w long 0
+      ng_close int fd
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  fs = ng_s32 ng_call1 ulong 7 ulong fd
+  ng_close int fd
+  if lt fs long 0
+    ret long -1
+  end
+  ret long 0
+end
+
+fn os_write_cap_file to long
+  ret ng_creat_write ulong 1 CAPSULE_LEN
+end
+
+fn os_write_in_file n ulong to long
+  if gt n IN_CAP
+    ret long -1
+  end
+  ret ng_creat_write ulong 0 n
+end
+
+fn ng_write1 wch ulong n ulong to long
+  sent = ulong 0
+  while lt sent n bound 131072
+    w = long 0
+    if eq wch ulong 0
+      w = write 1 g_out sent sub n sent
+    end
+    if eq wch ulong 1
+      w = write 1 g_gen sent sub n sent
+    end
+    if eq wch ulong 2
+      w = write 1 g_cap sent sub n sent
+    end
+    if le w long 0
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  ret long sent
+end
+
+fn os_write_stdout_out n ulong to long
+  ret ng_write1 ulong 0 n
+end
+
+fn os_write_gen_stdout to long
+  ret ng_write1 ulong 1 get g_gen_len 0
+end
+
+fn os_write_cap_stdout to long
+  ret ng_write1 ulong 2 CAPSULE_LEN
+end
+
+fn os_stdin_is_tty to ulong
+  ng_ensure_init
+  if eq ng_s32 ng_call1 ulong 8 ulong 0 long 1
+    ret ulong 1
+  end
+  ret ulong 0
+end
+
+fn ng_setsockopt_one fd int opt ulong to long
+  one = new uchar 4 0
+  put one ulong 0 uchar 1
+  ng_p64 ulong 32 ulong 4
+  ret ng_s32 ng_call4 ulong 11 ulong fd ulong 65535 opt bitcast ulong libptr one ulong 0 ulong 4
+end
+
+fn os_http_listen port ulong ip_u32 ulong to long
+  ng_ensure_init
+  fd = ng_s32 ng_call3 ulong 10 ulong 2 ulong 1 ulong 0
+  if lt fd long 0
+    ret fd
+  end
+  r1 = ng_setsockopt_one int fd ulong 4
+  sa = new uchar 16 0
+  put sa ulong 0 uchar 16
+  put sa ulong 1 uchar 2
+  put sa ulong 2 uchar and shr port ulong 8 ulong 255
+  put sa ulong 3 uchar and port ulong 255
+  for i ulong 4
+    put sa add ulong 4 i uchar and shr ip_u32 mul sub ulong 3 i ulong 8 ulong 255
+  end
+  r2 = ng_s32 ng_call3 ulong 12 ulong fd bitcast ulong libptr sa ulong 0 ulong 16 ulong 16
+  if ne r2 long 0
+    ng_close int fd
+    ret r2
+  end
+  r3 = ng_s32 ng_call2 ulong 13 ulong fd ulong 32
+  if ne r3 long 0
+    ng_close int fd
+    ret r3
+  end
+  ret fd
+end
+
+fn os_http_accept lfd long to long
+  cfd = ng_s32 ng_call3 ulong 14 ulong lfd ulong 0 ulong 0
+  if ge cfd long 0
+    rs = ng_setsockopt_one int cfd ulong 4130
+  end
+  ret cfd
+end
+
+fn os_sock_recv fd long off ulong nmax ulong to long
+  if or eq nmax ulong 0 gt add off nmax ulong 65536
+    ret long -1
+  end
+  ret ng_call4 ulong 15 ulong fd bitcast ulong libptr g_http_req off nmax nmax ulong 0
+end
+
+fn os_sock_send fd long n ulong to long
+  sent = ulong 0
+  while lt sent n bound 65536
+    rem_b = sub n sent
+    w = ng_call4 ulong 16 ulong fd bitcast ulong libptr g_out sent rem_b rem_b ulong 0
+    if le w long 0
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  ret long sent
+end
+
+fn os_sock_close fd long to void
+  ng_close int fd
+end
+
+fn os_execpure_bisect_probe pn ulong to long
+  ret long -2
+end
+
+fn os_read_probe_stdin n ulong to long
+  ret read 0 g_exec_res ulong 0 n
+end
+
+fn os_write_probe_stdout n ulong to long
+  ret write 1 g_exec_res ulong 0 n
+end
