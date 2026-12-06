@@ -59,17 +59,24 @@ fn odec v ulong to void
   emit_dec v ulong 0
 end
 
-fn ohex64 v ulong to void
-  i = ulong 0
-  while lt i ulong 16 bound 16
-    nib = and shr v mul sub ulong 15 i ulong 4 ulong 15
-    if lt nib ulong 10
-      oput uchar add nib ulong 48
-    else
-      oput uchar add sub nib ulong 10 ulong 97
-    end
-    i = add i ulong 1
+fn ohex_nib nib ulong to void
+  if lt nib ulong 10
+    oput uchar add nib ulong 48
+  else
+    oput uchar add sub nib ulong 10 ulong 97
   end
+end
+
+fn j_chex64 k view uchar * v ulong to void
+  j_comma
+  j_key k
+  oput uchar 34
+  oput uchar 48
+  oput uchar 120
+  for i ulong 16
+    ohex_nib and shr v mul sub ulong 15 i ulong 4 ulong 15
+  end
+  oput uchar 34
 end
 
 fn j_comma to void
@@ -118,16 +125,6 @@ fn j_ckv k view uchar * v view uchar * to void
   j_str v
 end
 
-fn j_chex64 k view uchar * v ulong to void
-  j_comma
-  j_key k
-  oput uchar 34
-  oput uchar 48
-  oput uchar 120
-  ohex64 v
-  oput uchar 34
-end
-
 fn j_hdr cmd view uchar * to void
   oput uchar 123
   j_key t_jk_tool
@@ -149,22 +146,143 @@ fn popcnt64 x ulong to ulong
   ret shr mul v 0x0101010101010101 ulong 56
 end
 
-fn in_u16 off ulong to ulong
-  b0 = ulong get g_in off
-  b1 = ulong get g_in add off ulong 1
-  ret or b0 shl b1 ulong 8
+fn buf_ch bid ulong idx ulong to uchar
+  if eq bid ulong 0
+    ret get pz_scan_tok idx
+  end
+  if eq bid ulong 1
+    ret get g_arg_tmp idx
+  end
+  if eq bid ulong 2
+    ret get g_http_req idx
+  end
+  ret get g_in idx
+end
+
+fn tbl_find_buf tbl view uchar * bid ulong off ulong al ulong to ulong
+  idx = ulong 0
+  pos = ulong 0
+  ok = ulong 1
+  n = len tbl
+  for i ulong n bound 2048
+    c = get tbl i
+    if eq c uchar 124
+      if and eq ok ulong 1 eq pos al
+        ret idx
+      end
+      idx = add idx ulong 1
+      pos = ulong 0
+      ok = ulong 1
+    else
+      if ge pos al
+        ok = ulong 0
+      else
+        if ne buf_ch bid add off pos c
+          ok = ulong 0
+        end
+      end
+      pos = add pos ulong 1
+    end
+  end
+  ret ulong 999
+end
+
+fn buf_eq bid ulong off ulong pat view uchar * tot ulong to bool
+  pn = len pat
+  if gt add off pn tot
+    ret false
+  end
+  for i ulong pn bound 128
+    if ne buf_ch bid add off i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn buf_find_sub bid ulong ls ulong le_off ulong pat view uchar * to long
+  pn = len pat
+  cur = ls
+  while lt add cur pn le_off bound 2097152
+    if buf_eq bid cur pat le_off
+      ret long add cur pn
+    end
+    cur = add cur ulong 1
+  end
+  ret long -1
+end
+
+fn json_ok bid ulong ls ulong le_off ulong req_obj ulong to bool
+  p = ls
+  while lt p le_off bound 2097152
+    c = buf_ch bid p
+    if and ne c uchar 32 and ne c uchar 9 ne c uchar 13
+      break
+    end
+    p = add p ulong 1
+  end
+  if ge p le_off
+    ret eq req_obj ulong 0
+  end
+  c0 = buf_ch bid p
+  if ne req_obj ulong 0
+    if ne c0 uchar 123
+      ret false
+    end
+  else
+    if and ne c0 uchar 123 ne c0 uchar 91
+      ret true
+    end
+  end
+  db = long 0
+  in_s = ulong 0
+  esc = ulong 0
+  while lt p le_off bound 2097152
+    ch = buf_ch bid p
+    if ne in_s ulong 0
+      if ne esc ulong 0
+        esc = ulong 0
+      else
+        if eq ch uchar 92
+          esc = ulong 1
+        end
+        if eq ch uchar 34
+          in_s = ulong 0
+        end
+      end
+    else
+      if eq ch uchar 34
+        in_s = ulong 1
+      end
+      if or eq ch uchar 123 eq ch uchar 91
+        db = add db long 1
+      end
+      if or eq ch uchar 125 eq ch uchar 93
+        db = sub db long 1
+        if lt db long 0
+          ret false
+        end
+      end
+    end
+    p = add p ulong 1
+  end
+  ret and eq in_s ulong 0 eq db long 0
+end
+
+fn in_ule off ulong nb ulong to ulong
+  acc = ulong 0
+  for i ulong nb bound 8
+    acc = or acc shl ulong get g_in add off i mul i ulong 8
+  end
+  ret acc
 end
 
 fn in_u32 off ulong to ulong
-  lo = in_u16 off
-  hi = in_u16 add off ulong 2
-  ret or lo shl hi ulong 16
+  ret in_ule off ulong 4
 end
 
 fn in_u64 off ulong to ulong
-  lo = in_u32 off
-  hi = in_u32 add off ulong 4
-  ret or lo shl hi ulong 32
+  ret in_ule off ulong 8
 end
 
 fn gen_reset to void
@@ -180,49 +298,44 @@ fn gen_put8_raw v ulong to void
   end
 end
 
-fn gen_put16_raw v ulong to void
-  gen_put8_raw v
-  gen_put8_raw shr v ulong 8
+fn gen_put_le v ulong nb ulong to void
+  for i ulong nb bound 8
+    gen_put8_raw shr v mul i ulong 8
+  end
 end
 
 fn gen_put32_raw v ulong to void
-  gen_put16_raw v
-  gen_put16_raw shr v ulong 16
+  gen_put_le v ulong 4
 end
 
 fn gen_put64_raw v ulong to void
-  gen_put32_raw v
-  gen_put32_raw shr v ulong 32
+  gen_put_le v ulong 8
+end
+
+fn cap_put_le off ulong v ulong nb ulong to void
+  for i ulong nb bound 8
+    put g_cap add off i uchar and shr v mul i ulong 8 ulong 255
+  end
+end
+
+fn cap_get_le off ulong nb ulong to ulong
+  acc = ulong 0
+  for i ulong nb bound 8
+    acc = or acc shl ulong get g_cap add off i mul i ulong 8
+  end
+  ret acc
 end
 
 fn cap_put32 off ulong v ulong to void
-  for i ulong 4
-    put g_cap add off i uchar and shr v mul i ulong 8 ulong 255
-  end
-end
-
-fn cap_get32 off ulong to ulong
-  acc = ulong 0
-  for i ulong 4
-    b = ulong get g_cap add off i
-    acc = or acc shl b mul i ulong 8
-  end
-  ret acc
+  cap_put_le off v ulong 4
 end
 
 fn cap_put64 off ulong v ulong to void
-  for i ulong 8
-    put g_cap add off i uchar and shr v mul i ulong 8 ulong 255
-  end
+  cap_put_le off v ulong 8
 end
 
 fn cap_get64 off ulong to ulong
-  acc = ulong 0
-  for i ulong 8
-    b = ulong get g_cap add off i
-    acc = or acc shl b mul i ulong 8
-  end
-  ret acc
+  ret cap_get_le off ulong 8
 end
 
 fn fnv64_step h ulong b ulong to ulong
@@ -276,7 +389,19 @@ fn gf_add a ulong b ulong to ulong
   ret gf_norm s
 end
 
-fn gf_reduce hi ulong lo ulong to ulong
+fn gf_mul a ulong b ulong to ulong
+  aa = gf_norm a
+  bb = gf_norm b
+  p0 = mul and aa 0xffffffff and bb 0xffffffff
+  p1 = mul and aa 0xffffffff shr bb ulong 32
+  p2 = mul shr aa ulong 32 and bb 0xffffffff
+  m_lo = add and p1 0xffffffff and p2 0xffffffff
+  m_hi = add add shr p1 ulong 32 shr p2 ulong 32 shr m_lo ulong 32
+  lo = add p0 shl and m_lo 0xffffffff ulong 32
+  hi = add mul shr aa ulong 32 shr bb ulong 32 m_hi
+  if lt lo p0
+    hi = add hi ulong 1
+  end
   hi_lo = and hi 0xffffffff
   hi_hi = shr hi ulong 32
   r1 = lo
@@ -285,58 +410,19 @@ fn gf_reduce hi ulong lo ulong to ulong
   else
     r1 = sub r1 hi_hi
   end
-  r1 = gf_norm r1
-  t = mul hi_lo GF_EPS
-  ret gf_add r1 t
-end
-
-fn gf_mul a ulong b ulong to ulong
-  aa = gf_norm a
-  bb = gf_norm b
-  p0 = mul and aa 0xffffffff and bb 0xffffffff
-  p1 = mul and aa 0xffffffff shr bb ulong 32
-  p2 = mul shr aa ulong 32 and bb 0xffffffff
-  m_lo = add and p1 0xffffffff and p2 0xffffffff
-  m_hi = add shr p1 ulong 32 shr p2 ulong 32
-  m_hi = add m_hi shr m_lo ulong 32
-  lo = add p0 shl and m_lo 0xffffffff ulong 32
-  hi = add mul shr aa ulong 32 shr bb ulong 32 m_hi
-  if lt lo p0
-    hi = add hi ulong 1
-  end
-  ret gf_reduce hi lo
+  ret gf_add gf_norm r1 mul hi_lo GF_EPS
 end
 
 fn in_eq_at off ulong pat view uchar * to bool
-  pn = len pat
-  tot = get g_in_len 0
-  if gt add off pn tot
-    ret false
-  end
-  i = ulong 0
-  while lt i pn bound 128
-    if ne get g_in add off i get pat i
-      ret false
-    end
-    i = add i ulong 1
-  end
-  ret true
+  ret buf_eq ulong 3 off pat get g_in_len 0
 end
 
 fn arg_eq pat view uchar * to bool
   al = get g_arg_tmp_len 0
-  pn = len pat
-  if ne al pn
+  if ne al len pat
     ret false
   end
-  i = ulong 0
-  while lt i pn bound 128
-    if ne get g_arg_tmp i get pat i
-      ret false
-    end
-    i = add i ulong 1
-  end
-  ret true
+  ret buf_eq ulong 1 ulong 0 pat al
 end
 
 fn copy_arg_to is_cap ulong to void
@@ -378,40 +464,31 @@ fn copy_in_to_cap off ulong to void
   end
 end
 
-fn hex_nib_ch nib ulong to uchar
-  if lt nib ulong 10
-    ret uchar add nib ulong 48
-  end
-  ret uchar add sub nib ulong 10 ulong 97
-end
-
-fn hex_digit_val ch uchar to long
-  if and ge ch uchar 48 le ch uchar 57
-    ret long sub ulong ch ulong 48
-  end
-  if and ge ch uchar 97 le ch uchar 102
-    ret long add ulong 10 sub ulong ch ulong 97
-  end
-  if and ge ch uchar 65 le ch uchar 70
-    ret long add ulong 10 sub ulong ch ulong 65
-  end
-  ret long -1
-end
-
 fn hex_to_cap_req off ulong hlen ulong to ulong
   if ne hlen ulong 1344
     ret ERR_TAMPER
   end
-  i = ulong 0
-  while lt i CAPSULE_LEN bound 672
+  for i ulong CAPSULE_LEN
     j = add off mul i ulong 2
-    hi = hex_digit_val get g_http_req j
-    lo = hex_digit_val get g_http_req add j ulong 1
-    if or lt hi long 0 lt lo long 0
-      ret ERR_TAMPER
+    v = ulong 0
+    for k ulong 2
+      ch = get g_http_req add j k
+      d = long -1
+      if and ge ch uchar 48 le ch uchar 57
+        d = long sub ulong ch ulong 48
+      end
+      if and ge ch uchar 97 le ch uchar 102
+        d = long add ulong 10 sub ulong ch ulong 97
+      end
+      if and ge ch uchar 65 le ch uchar 70
+        d = long add ulong 10 sub ulong ch ulong 65
+      end
+      if lt d long 0
+        ret ERR_TAMPER
+      end
+      v = or shl v ulong 4 ulong d
     end
-    put g_cap i uchar or shl ulong hi ulong 4 ulong lo
-    i = add i ulong 1
+    put g_cap i uchar v
   end
   ret ERR_OK
 end
@@ -420,12 +497,10 @@ fn j_cap_hex to void
   j_comma
   j_key t_jk_caphx
   oput uchar 34
-  i = ulong 0
-  while lt i CAPSULE_LEN bound 672
+  for i ulong CAPSULE_LEN
     b = ulong get g_cap i
-    oput hex_nib_ch and shr b ulong 4 ulong 15
-    oput hex_nib_ch and b ulong 15
-    i = add i ulong 1
+    ohex_nib and shr b ulong 4 ulong 15
+    ohex_nib and b ulong 15
   end
   oput uchar 34
 end
@@ -445,10 +520,6 @@ fn in_append_str s view uchar * to void
     in_append_ch get s i
     i = add i ulong 1
   end
-end
-
-fn in_append_dec v ulong to void
-  emit_dec v ulong 1
 end
 
 fn in_parse_u p ulong endp ulong to ulong

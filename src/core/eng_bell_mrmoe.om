@@ -245,8 +245,6 @@ note --- Paper #15 MR-MoE Causal-Lag & .omch6 Certified MTP Head ---
 fn mr_run_gate1_bw to ulong
   sync_max = ulong 0
   sync_sum = ulong 0
-  async_min = ulong 999999999999
-  async_max = ulong 0
   for t ulong 64
     w_sync = ulong 2000000000
     if eq rem t ulong 4 ulong 0
@@ -260,22 +258,10 @@ fn mr_run_gate1_bw to ulong
       sync_max = b_sync
     end
     sync_sum = add sync_sum b_sync
-    b_async = div mul ulong 3625000000 ulong 9 ulong 16
-    if lt b_async async_min
-      async_min = b_async
-    end
-    if gt b_async async_max
-      async_max = b_async
-    end
   end
-  if ne sync_max ulong 9000000000
+  b_async = div mul ulong 3625000000 ulong 9 ulong 16
+  if or ne sync_max ulong 9000000000 or ne div sync_sum ulong 64 ulong 2039062500 ne b_async ulong 2039062500
     ret ulong 11
-  end
-  if ne div sync_sum ulong 64 ulong 2039062500
-    ret ulong 12
-  end
-  if or ne async_min async_max ne async_max ulong 2039062500
-    ret ulong 13
   end
   ret ulong 0
 end
@@ -311,22 +297,6 @@ fn mr_apply_rotor use_rot ulong op ulong to void
       mr_rot_swap k add k ulong 1 use_rot
     end
   end
-end
-
-fn mr_eq_state which ulong to bool
-  for i ulong 4
-    v = get mr_st_rot i
-    if eq which ulong 1
-      v = get mr_st_e1 i
-    end
-    if eq which ulong 2
-      v = get mr_st_rand i
-    end
-    if ne v get mr_st_true i
-      ret false
-    end
-  end
-  ret true
 end
 
 fn mr_step_dyck seq ulong t ulong to void
@@ -368,14 +338,24 @@ fn mr_step_dyck seq ulong t ulong to void
     put mr_res_w 4 add get mr_res_w 4 ulong 1
     mr_apply_rotor ulong 1 op
   end
-  if mr_eq_state ulong 0
-    put mr_res_w 0 add get mr_res_w 0 ulong 1
-  end
-  if mr_eq_state ulong 1
-    put mr_res_w 1 add get mr_res_w 1 ulong 1
-  end
-  if mr_eq_state ulong 2
-    put mr_res_w 2 add get mr_res_w 2 ulong 1
+  for w ulong 3
+    eqs = ulong 1
+    for i ulong 4
+      v = get mr_st_rot i
+      if eq w ulong 1
+        v = get mr_st_e1 i
+      end
+      if eq w ulong 2
+        v = get mr_st_rand i
+      end
+      if ne v get mr_st_true i
+        eqs = ulong 0
+        break
+      end
+    end
+    if ne eqs ulong 0
+      put mr_res_w w add get mr_res_w w ulong 1
+    end
   end
   d0 = ulong add get mr_st_rot 0 long 1000
   d1 = ulong add get mr_st_rot 1 long 2000

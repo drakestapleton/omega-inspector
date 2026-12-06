@@ -23,8 +23,8 @@ fn insp_gen_wrap_in pay_off ulong pay_len ulong mask ulong flags ulong to ulong
   end
   gen_reset
   gen_put64_raw MAGIC_OMINSP
-  gen_put16_raw ulong 1
-  gen_put16_raw mask
+  gen_put_le ulong 1 ulong 2
+  gen_put_le mask ulong 2
   gen_put32_raw flags
   gen_put64_raw pay_len
   dig = fnv64_in pay_off pay_len
@@ -47,7 +47,7 @@ fn ing_validate_ominsp01 off ulong n ulong to ulong
   if ne in_u64 off MAGIC_OMINSP
     ret RC_CAUSAL_FAIL
   end
-  ver = in_u16 add off ulong 8
+  ver = in_ule add off ulong 8 ulong 2
   if ne ver ulong 1
     ret RC_CAUSAL_FAIL
   end
@@ -74,7 +74,7 @@ fn ing_validate_ominsp01 off ulong n ulong to ulong
   end
   put g_ing_meta 1 pay_off
   put g_ing_meta 2 pay_len
-  put g_ing_meta 3 in_u16 add off ulong 10
+  put g_ing_meta 3 in_ule add off ulong 10 ulong 2
   put g_ing_meta 4 in_u32 add off ulong 12
   put g_ing_meta 5 dig
   ret RC_OK

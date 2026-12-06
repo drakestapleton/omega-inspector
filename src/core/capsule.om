@@ -2,35 +2,11 @@ note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 note src/core/capsule.om -- Canonical 672-byte Goldilocks F_p OMSC01 builder and fail-closed verifier.
 
 fn cap_frame_hash_at off ulong to ulong
-  w0 = cap_get64 off
-  w1 = cap_get64 add off ulong 8
-  w2 = cap_get64 add off ulong 16
-  w3 = cap_get64 add off ulong 24
-  w4 = cap_get64 add off ulong 32
-  w5 = cap_get64 add off ulong 40
-  w6 = cap_get64 add off ulong 48
-  h = smix64 w0 w1
-  h = smix64 h w2
-  h = smix64 h w3
-  h = smix64 h w4
-  h = smix64 h w5
-  ret smix64 h w6
-end
-
-fn cap_pack_metrics claims ulong ev ulong nc ulong gb ulong to ulong
-  a = shl and claims 0xffff ulong 48
-  b = shl and ev 0xffff ulong 32
-  c = shl and nc 0xffff ulong 16
-  d = and gb 0xffff
-  ret or or a b or c d
-end
-
-fn cap_pack_lean thms ulong sry ulong nd ulong ax ulong to ulong
-  a = shl and thms 0xffffffff ulong 32
-  b = shl and sry 0xffff ulong 16
-  c = shl and nd 0xff ulong 8
-  d = and ax 0xff
-  ret or or a b or c d
+  h = smix64 cap_get64 off cap_get64 add off ulong 8
+  for i ulong 5
+    h = smix64 h cap_get64 add off mul add i ulong 2 ulong 8
+  end
+  ret h
 end
 
 fn cap_write_stage idx ulong prev ulong role ulong met ulong leanm ulong is_sw ulong to ulong
@@ -40,10 +16,8 @@ fn cap_write_stage idx ulong prev ulong role ulong met ulong leanm ulong is_sw u
   cap_put64 add off ulong 16 role
   cap_put64 add off ulong 24 met
   if eq is_sw ulong 0
-    p1 = get g_gf_probe 0
-    p2 = get g_gf_probe 1
-    o_lo = gf_add gf_mul gf_add idx ulong 1 p1 gf_add met role
-    o_hi = gf_add gf_mul gf_add prev ulong 7 p2 gf_add leanm o_lo
+    o_lo = gf_add gf_mul gf_add idx ulong 1 get g_gf_probe 0 gf_add met role
+    o_hi = gf_add gf_mul gf_add prev ulong 7 get g_gf_probe 1 gf_add leanm o_lo
     cap_put64 add off ulong 32 o_lo
     cap_put64 add off ulong 40 o_hi
   else
@@ -58,18 +32,15 @@ end
 
 fn cap_fold_header root_h ulong to void
   x0 = ulong 1
-  p1 = ulong 0x243f6a8885a308d3
   for s ulong NUM_STAGES
     off = add HDR_LEN mul s FRAME_LEN
-    o_lo = cap_get64 add off ulong 32
-    o_hi = cap_get64 add off ulong 40
-    x0 = gf_add gf_mul x0 p1 gf_add o_lo o_hi
+    x0 = gf_add gf_mul x0 ulong 0x243f6a8885a308d3 gf_add cap_get64 add off ulong 32 cap_get64 add off ulong 40
   end
   cap_put64 ulong 16 x0
   cap_put64 ulong 24 root_h
 end
 
-fn cap_build_core eng_id ulong rc ulong w_lo ulong w_hi ulong dig ulong to void
+fn cap_build_for_audit eng_id ulong rc ulong w_lo ulong w_hi ulong dig ulong to void
   put g_gf_probe 0 ulong 0x243f6a8885a308d3
   put g_gf_probe 1 ulong 0x13198a2e03707344
   for s ulong CAPSULE_LEN
@@ -79,7 +50,6 @@ fn cap_build_core eng_id ulong rc ulong w_lo ulong w_hi ulong dig ulong to void
     put g_cap s get t_omsc01 s
   end
   put g_cap 6 uchar 1
-  put g_cap 7 uchar 0
   cap_put32 ulong 8 ulong 31
   cap_put32 ulong 12 ulong 1023
   h = GENESIS_H
@@ -100,30 +70,30 @@ fn cap_build_core eng_id ulong rc ulong w_lo ulong w_hi ulong dig ulong to void
     end
     lm = ulong 1
     if ge s ulong 8
+      th = ulong 14
       if eq eng_id ulong 999
-        lm = cap_pack_lean ulong 10 ulong 0 ulong 0 ulong 1
-      else
-        lm = cap_pack_lean ulong 14 ulong 0 ulong 0 ulong 1
+        th = ulong 10
       end
+      lm = or shl th ulong 32 ulong 1
     end
     gb = sub shl ulong 1 add s ulong 1 ulong 1
+    cl = ulong 6
+    sw = ulong 1
     if eq eng_id ulong 999
-      h = cap_write_stage s h add s ulong 1 cap_pack_metrics ulong 5 ev nc gb lm ulong 0
+      cl = ulong 5
+      sw = ulong 0
     else
       put g_cap_sw 0 xor w_lo mul s dig
       put g_cap_sw 1 xor w_hi add eng_id rc
-      h = cap_write_stage s h add s ulong 1 cap_pack_metrics ulong 6 ev nc gb lm ulong 1
     end
+    met = or or shl cl ulong 48 shl ev ulong 32 or shl nc ulong 16 gb
+    h = cap_write_stage s h add s ulong 1 met lm sw
   end
   cap_fold_header h
 end
 
 fn cap_build_inaugural to void
-  cap_build_core ulong 999 ulong 0 ulong 0 ulong 0 ulong 0
-end
-
-fn cap_build_for_audit eng_id ulong rc ulong w_lo ulong w_hi ulong dig ulong to void
-  cap_build_core eng_id rc w_lo w_hi dig
+  cap_build_for_audit ulong 999 ulong 0 ulong 0 ulong 0 ulong 0
 end
 
 fn cap_verify_stage_frame s ulong prev ulong to ulong
@@ -172,10 +142,10 @@ fn cap_verify to ulong
   if ne get g_cap 6 uchar 1
     ret ERR_TAMPER
   end
-  if eq and cap_get32 ulong 8 ulong 16 ulong 0
+  if eq and cap_get_le ulong 8 ulong 4 ulong 16 ulong 0
     ret ERR_UNSEALED_PUB
   end
-  if ne cap_get32 ulong 12 ulong 1023
+  if ne cap_get_le ulong 12 ulong 4 ulong 1023
     ret ERR_STAGE_ORDER
   end
   prev = GENESIS_H
@@ -244,14 +214,14 @@ fn cap_verify_all to ulong
     ret ulong 3
   end
   cap_copy_tmp ulong 0
-  cap_put64 add off6 ulong 24 cap_pack_metrics ulong 5 ulong 10 ulong 0 ulong 127
+  cap_put64 add off6 ulong 24 ulong 0x0005000a0000007f
   cap_rechain_from ulong 6
   if ne cap_verify ERR_NO_NEG_CTRL
     ret ulong 4
   end
   cap_copy_tmp ulong 0
   off8 = add HDR_LEN mul ulong 8 FRAME_LEN
-  cap_put64 add off8 ulong 48 cap_pack_lean ulong 10 ulong 1 ulong 0 ulong 1
+  cap_put64 add off8 ulong 48 ulong 0x0000000a00010001
   cap_rechain_from ulong 8
   if ne cap_verify ERR_LEAN_HYGIENE
     ret ulong 5

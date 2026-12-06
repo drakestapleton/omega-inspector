@@ -267,4 +267,44 @@ set -e
 [ "$rc" -eq 2 ] || { echo "FAIL trunc bell_m3 rc=$rc"; exit 1; }
 
 echo "PASS cli/m1_i2_regressions"
+
+# 9. OM-2 v2 static scanner upgrade (8 params, spill_regs, pre-flight e16/e11/e9/e25)
+printf 'om2\nfn ok8 a ulong b ulong c ulong d ulong e ulong f ulong g ulong h ulong to ulong\n  v0 = add a b\n  v1 = add c d\n  v2 = add e f\n  v3 = add g h\n  v4 = add v0 v1\n  v5 = add v2 v3\n  v6 = add v4 v5\n  v7 = add v6 ulong 1\n  v8 = add v7 ulong 1\n  v9 = add v8 ulong 1\n  ret v9\nend\n' | "$BIN" scan - --strict --json > "$TMP_DIR/om2_ok8.json"
+grep -q '"verdict":"CLEAN"' "$TMP_DIR/om2_ok8.json"
+grep -q '"reg_over":0,"spill_regs":1' "$TMP_DIR/om2_ok8.json"
+
+set +e
+printf 'om2\nfn main to int\n  open = ulong 1\n  ret 0\nend\n' | "$BIN" scan - --strict --json > "$TMP_DIR/e16.json"
+rc=$?
+set -e
+[ "$rc" -eq 5 ] || { echo "FAIL e16 reserved rc=$rc"; exit 1; }
+grep -q '"err16_syntax":1' "$TMP_DIR/e16.json"
+grep -q '"code":16,"line":3,"token":"open"' "$TMP_DIR/e16.json"
+
+set +e
+printf 'om2\nfn main to int\n  x = 42\n  ret 0\nend\n' | "$BIN" scan - --strict --json > "$TMP_DIR/e11.json"
+rc=$?
+set -e
+[ "$rc" -eq 5 ] || { echo "FAIL e11 ambig rc=$rc"; exit 1; }
+grep -q '"err11_ambig":1' "$TMP_DIR/e11.json"
+grep -q '"code":11,"line":3,"token":"42"' "$TMP_DIR/e11.json"
+
+set +e
+printf 'om2\nfn f9 a view uchar * b view uchar * c view uchar * d ulong e ulong f ulong to ulong\n  ret d\nend\n' | "$BIN" scan - --strict --json > "$TMP_DIR/e9.json"
+rc=$?
+set -e
+[ "$rc" -eq 5 ] || { echo "FAIL e9 om2 9-slot rc=$rc"; exit 1; }
+grep -q '"err9_params":1' "$TMP_DIR/e9.json"
+grep -q '"code":9,"line":2,"token":"f"' "$TMP_DIR/e9.json"
+
+set +e
+printf 'target a64macos\nom2\nfn main to int\n  p = fork\n  ret 0\nend\n' | "$BIN" scan - --strict --json > "$TMP_DIR/e25.json"
+rc=$?
+set -e
+[ "$rc" -eq 5 ] || { echo "FAIL e25 macos rc=$rc"; exit 1; }
+grep -q '"err25_target":1' "$TMP_DIR/e25.json"
+grep -q '"code":25,"line":4,"token":"fork"' "$TMP_DIR/e25.json"
+
+printf 'target a64macos\nom2\nfn main to int\n  t = realns\n  x = 3.14f64\n  ret 0\nend\n' | "$BIN" scan - --strict --json | grep -q '"verdict":"CLEAN"'
+echo "PASS cli/om2_v2_preflight_scanner"
 echo "ALL UNIT AND CLI SMOKE TESTS PASS"

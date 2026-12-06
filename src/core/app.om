@@ -20,28 +20,7 @@ fn app_emit_nth tbl view uchar * idx ulong to void
 end
 
 fn app_find_nth tbl view uchar * to ulong
-  al = get g_arg_tmp_len 0
-  cur = ulong 0
-  pos = ulong 0
-  ok = ulong 1
-  n = len tbl
-  for i ulong n bound 512
-    c = get tbl i
-    if eq c uchar 124
-      if and eq ok ulong 1 eq pos al
-        ret cur
-      end
-      cur = add cur ulong 1
-      pos = ulong 0
-      ok = ulong 1
-    else
-      if or ge pos al ne get g_arg_tmp pos c
-        ok = ulong 0
-      end
-      pos = add pos ulong 1
-    end
-  end
-  ret ulong 99
+  ret tbl_find_buf tbl ulong 1 ulong 0 get g_arg_tmp_len 0
 end
 
 fn app_emit_nth_k tbl view uchar * idx ulong to void
@@ -73,73 +52,6 @@ fn app_emit_nth_kv k view uchar * tbl view uchar * idx ulong to void
   oput uchar 34
   app_emit_nth tbl idx
   oput uchar 34
-end
-
-fn app_emit_verd vid ulong to void
-  app_emit_nth_kv t_jk_verd t_verd_tbl vid
-end
-
-fn app_parse_demo to ulong
-  al = get g_arg_tmp_len 0
-  if eq al ulong 1
-    c = get g_arg_tmp 0
-    if and ge c uchar 49 le c uchar 55
-      ret sub ulong c ulong 48
-    end
-  end
-  eg = app_find_nth t_eng_tbl
-  if and ge eg ENG_CLOCKFREE le eg ENG_PNP
-    ret eg
-  end
-  di = app_find_nth t_dm_tbl
-  if lt di ulong 7
-    ret add ulong 10 di
-  end
-  ret ulong 99
-end
-
-fn app_parse_cmd to ulong
-  if or arg_eq t_fl_h1 arg_eq t_fl_h2
-    ret CMD_HELP
-  end
-  ci = app_find_nth t_cmd_tbl
-  if and ge ci ulong 1 le ci ulong 10
-    ret ci
-  end
-  ret ulong 0
-end
-
-fn app_parse_ipv4_arg to ulong
-  al = get g_arg_tmp_len 0
-  if or eq al ulong 0 gt al ulong 16
-    ret ulong 0
-  end
-  ip = ulong 0
-  oct = ulong 0
-  dots = ulong 0
-  has_d = ulong 0
-  for i ulong al bound 20
-    c = get g_arg_tmp i
-    if eq c uchar 46
-      if or eq has_d ulong 0 gt oct ulong 255
-        ret ulong 0
-      end
-      ip = or shl ip ulong 8 oct
-      oct = ulong 0
-      has_d = ulong 0
-      dots = add dots ulong 1
-    else
-      if or lt c uchar 48 gt c uchar 57
-        ret ulong 0
-      end
-      oct = add mul oct ulong 10 sub ulong c ulong 48
-      has_d = ulong 1
-    end
-  end
-  if or ne dots ulong 3 or eq has_d ulong 0 gt oct ulong 255
-    ret ulong 0
-  end
-  ret or shl ip ulong 8 oct
 end
 
 fn app_parse_flag i ulong argc ulong to ulong
@@ -174,7 +86,7 @@ fn app_parse_flag i ulong argc ulong to ulong
   end
   if eq fi ulong 6
     v = app_find_nth t_eng_tbl
-    if eq v ulong 99
+    if ge v ulong 99
       ret ulong 9999
     end
     put g_cli 4 v
@@ -186,7 +98,25 @@ fn app_parse_flag i ulong argc ulong to ulong
     ret nxt
   end
   if eq fi ulong 8
-    v = app_parse_demo
+    al = get g_arg_tmp_len 0
+    v = ulong 99
+    if eq al ulong 1
+      c = get g_arg_tmp 0
+      if and ge c uchar 49 le c uchar 55
+        v = sub ulong c ulong 48
+      end
+    end
+    if eq v ulong 99
+      eg = app_find_nth t_eng_tbl
+      if and ge eg ENG_CLOCKFREE le eg ENG_PNP
+        v = eg
+      else
+        di = app_find_nth t_dm_tbl
+        if lt di ulong 7
+          v = add ulong 10 di
+        end
+      end
+    end
     if eq v ulong 99
       ret ulong 9999
     end
@@ -213,7 +143,36 @@ fn app_parse_flag i ulong argc ulong to ulong
     put g_http_port 0 v
     ret nxt
   end
-  v = app_parse_ipv4_arg
+  al = get g_arg_tmp_len 0
+  if or eq al ulong 0 gt al ulong 16
+    ret ulong 9999
+  end
+  ip = ulong 0
+  oct = ulong 0
+  dots = ulong 0
+  has_d = ulong 0
+  for k ulong al bound 20
+    c = get g_arg_tmp k
+    if eq c uchar 46
+      if or eq has_d ulong 0 gt oct ulong 255
+        ret ulong 9999
+      end
+      ip = or shl ip ulong 8 oct
+      oct = ulong 0
+      has_d = ulong 0
+      dots = add dots ulong 1
+    else
+      if or lt c uchar 48 gt c uchar 57
+        ret ulong 9999
+      end
+      oct = add mul oct ulong 10 sub ulong c ulong 48
+      has_d = ulong 1
+    end
+  end
+  if or ne dots ulong 3 or eq has_d ulong 0 gt oct ulong 255
+    ret ulong 9999
+  end
+  v = or shl ip ulong 8 oct
   if eq v ulong 0
     ret ulong 9999
   end
@@ -237,7 +196,15 @@ fn app_parse_args to ulong
     if le os_argv i long 0
       ret RC_USAGE
     end
-    cmd = app_parse_cmd
+    cmd = ulong 0
+    if or arg_eq t_fl_h1 arg_eq t_fl_h2
+      cmd = CMD_HELP
+    else
+      ci = app_find_nth t_cmd_tbl
+      if and ge ci ulong 1 le ci ulong 10
+        cmd = ci
+      end
+    end
     if and ne cmd ulong 0 eq get g_cli 0 CMD_AUTO
       put g_cli 0 cmd
     else
@@ -394,7 +361,7 @@ fn app_cmd_verify_capsule to int
   if and ne ok ulong 0 eq rc ERR_OK
     vid = ulong 0
   end
-  app_emit_verd vid
+  app_emit_nth_kv t_jk_verd t_verd_tbl vid
   if ne ok ulong 0
     j_chex64 t_jk_x0 cap_get64 ulong 16
     j_chex64 t_jk_root cap_get64 ulong 24
@@ -429,10 +396,28 @@ fn app_cmd_scan to int
   if eq rc RC_OK
     vid = ulong 2
   end
-  app_emit_verd vid
-  for i ulong 14
+  app_emit_nth_kv t_jk_verd t_verd_tbl vid
+  for i ulong 19
     si = sub ulong get t_scan_i i ulong 48
     app_emit_nth_ku t_scan_k i get pz_scan_st si
+  end
+  if ne get pz_scan_st 28 ulong 0
+    ostr t_scan_fe
+    odec get pz_scan_st 28
+    ostr t_scan_fl
+    odec get pz_scan_st 29
+    ostr t_scan_ft
+    el = get pz_scan_st 31
+    for i ulong el bound 64
+      c = get pz_scan_etok i
+      if and ge c uchar 33 and le c uchar 126 and ne c uchar 34 ne c uchar 92
+        oput c
+      end
+    end
+    ostr t_scan_fh
+    app_emit_nth t_scan_h get pz_scan_st 30
+    oput uchar 34
+    oput uchar 125
   end
   oput uchar 125
   onl
@@ -441,38 +426,6 @@ fn app_cmd_scan to int
     ret int frc
   end
   ret int rc
-end
-
-fn app_emit_bisect_json rc ulong to void
-  j_hdr t_jv_bis
-  j_ckv t_jk_eng t_en_pos
-  j_cu t_jk_rc rc
-  vid = ulong 13
-  if ne get pb_plan 8 ulong 0
-    vid = ulong 12
-  end
-  app_emit_verd vid
-  for i ulong 12
-    pi = sub ulong get t_bis_i i ulong 48
-    app_emit_nth_ku t_bis_k i get pb_plan pi
-  end
-  j_cb t_jk_trap get pb_plan 8
-  j_cb t_jk_aap get g_cli 8
-  if eq get g_cli 7 ulong 2
-    j_ckv t_jk_sbx t_jv_exp
-  else
-    j_ckv t_jk_sbx t_jv_ro
-  end
-  j_cu t_jk_capb CAPSULE_LEN
-  j_chex64 t_jk_x0 cap_get64 ulong 16
-  j_chex64 t_jk_root cap_get64 ulong 24
-  if gt get pb_plan 1 ulong 1
-    j_ckv t_jk_fplan t_fp_lock
-  else
-    j_ckv t_jk_fplan t_fp_none
-  end
-  oput uchar 125
-  onl
 end
 
 fn app_bisect_load_poset fmt ulong off ulong n ulong to long
@@ -515,20 +468,6 @@ fn app_bisect_load_poset fmt ulong off ulong n ulong to long
   ret long pb_load_g5_preds
 end
 
-fn app_probe_put64 o ulong v ulong to void
-  for i ulong 8
-    put g_exec_res add o i uchar and shr v mul i ulong 8 ulong 255
-  end
-end
-
-fn app_probe_get64 o ulong to ulong
-  acc = ulong 0
-  for i ulong 8
-    acc = or acc shl ulong get g_exec_res add o i mul i ulong 8
-  end
-  ret acc
-end
-
 fn app_cmd_sandbox_probe to int
   tot = ulong 0
   while lt tot ulong 16 bound 32
@@ -553,52 +492,17 @@ fn app_cmd_sandbox_probe to int
   end
   rc = pb_plan_bisect pn
   for i ulong 12
-    app_probe_put64 mul i ulong 8 get pb_plan i
+    v = get pb_plan i
+    o = mul i ulong 8
+    for k ulong 8
+      put g_exec_res add o k uchar and shr v mul k ulong 8 ulong 255
+    end
   end
   w = os_write_probe_stdout ulong 96
   if ne w long 96
     ret int RC_IO
   end
   ret int rc
-end
-
-fn app_bisect_auto_apply fmt ulong to ulong
-  if or ne get g_cli 8 ulong 1 ne get g_cli 5 ulong 1
-    ret RC_OK
-  end
-  pu = get pb_plan 2
-  pv = get pb_plan 3
-  n = get g_in_len 0
-  if and gt n ulong 0 ne get g_in sub n ulong 1 uchar 10
-    in_append_ch uchar 10
-  end
-  wrote = ulong 1
-  if or eq fmt FMT_JSONL eq fmt FMT_HTTP
-    in_append_str t_kw_lockj
-    in_append_dec pu
-    in_append_str t_kw_lockv
-    in_append_dec pv
-    in_append_str t_kw_locke
-  else
-    if eq fmt FMT_OM
-      in_append_str t_kw_note
-      in_append_ch uchar 32
-    end
-    if or eq fmt FMT_POSET eq fmt FMT_OM
-      in_append_dec pu
-      in_append_ch uchar 60
-      in_append_dec pv
-      in_append_ch uchar 10
-    else
-      wrote = ulong 0
-    end
-  end
-  if ne wrote ulong 0
-    if lt os_write_in_file get g_in_len 0 long 0
-      ret RC_IO
-    end
-  end
-  ret RC_OK
 end
 
 fn app_cmd_bisect to int
@@ -627,7 +531,12 @@ fn app_cmd_bisect to int
     sres = os_execpure_bisect_probe pn
     if eq sres long 0
       for i ulong 12
-        if ne app_probe_get64 mul i ulong 8 get pb_plan i
+        acc = ulong 0
+        o = mul i ulong 8
+        for k ulong 8
+          acc = or acc shl ulong get g_exec_res add o k mul k ulong 8
+        end
+        if ne acc get pb_plan i
           ret int RC_CAUSAL_FAIL
         end
       end
@@ -643,11 +552,67 @@ fn app_cmd_bisect to int
       ret int RC_IO
     end
   end
-  arc = app_bisect_auto_apply fmt
-  if ne arc RC_OK
-    ret int arc
+  if and eq get g_cli 8 ulong 1 eq get g_cli 5 ulong 1
+    pu = get pb_plan 2
+    pv = get pb_plan 3
+    gn = get g_in_len 0
+    if and gt gn ulong 0 ne get g_in sub gn ulong 1 uchar 10
+      in_append_ch uchar 10
+    end
+    wrote = ulong 1
+    if or eq fmt FMT_JSONL eq fmt FMT_HTTP
+      in_append_str t_kw_lockj
+      emit_dec pu ulong 1
+      in_append_str t_kw_lockv
+      emit_dec pv ulong 1
+      in_append_str t_kw_locke
+    else
+      if eq fmt FMT_OM
+        in_append_str t_kw_note
+        in_append_ch uchar 32
+      end
+      if or eq fmt FMT_POSET eq fmt FMT_OM
+        emit_dec pu ulong 1
+        in_append_ch uchar 60
+        emit_dec pv ulong 1
+        in_append_ch uchar 10
+      else
+        wrote = ulong 0
+      end
+    end
+    if and ne wrote ulong 0 lt os_write_in_file get g_in_len 0 long 0
+      ret int RC_IO
+    end
   end
-  app_emit_bisect_json rc
+  j_hdr t_jv_bis
+  j_ckv t_jk_eng t_en_pos
+  j_cu t_jk_rc rc
+  vid = ulong 13
+  if ne get pb_plan 8 ulong 0
+    vid = ulong 12
+  end
+  app_emit_nth_kv t_jk_verd t_verd_tbl vid
+  for i ulong 12
+    pi = sub ulong get t_bis_i i ulong 48
+    app_emit_nth_ku t_bis_k i get pb_plan pi
+  end
+  j_cb t_jk_trap get pb_plan 8
+  j_cb t_jk_aap get g_cli 8
+  if eq get g_cli 7 ulong 2
+    j_ckv t_jk_sbx t_jv_exp
+  else
+    j_ckv t_jk_sbx t_jv_ro
+  end
+  j_cu t_jk_capb CAPSULE_LEN
+  j_chex64 t_jk_x0 cap_get64 ulong 16
+  j_chex64 t_jk_root cap_get64 ulong 24
+  if gt get pb_plan 1 ulong 1
+    j_ckv t_jk_fplan t_fp_lock
+  else
+    j_ckv t_jk_fplan t_fp_none
+  end
+  oput uchar 125
+  onl
   frc = app_flush_out_or_bin shl ulong 1 ENG_POSET
   if ne frc RC_OK
     ret int frc
@@ -877,39 +842,6 @@ fn app_run_engine fmt ulong eng ulong off ulong n ulong to ulong
   ret RC_USAGE
 end
 
-fn app_emit_inspect_json fmt ulong eng ulong rc ulong with_cap ulong to void
-  j_hdr t_jv_insp
-  j_comma
-  j_key t_jk_fmt
-  oput uchar 34
-  f0 = fmt
-  if gt f0 ulong 17
-    f0 = ulong 0
-  end
-  app_emit_nth t_fmt_tbl f0
-  oput uchar 34
-  j_comma
-  j_key t_jk_eng
-  oput uchar 34
-  e0 = eng
-  if gt e0 ulong 7
-    e0 = ulong 0
-  end
-  app_emit_nth t_eng_tbl e0
-  oput uchar 34
-  j_cu t_jk_rc rc
-  app_emit_nth_kv t_jk_verd t_verd_tbl app_pick_verd_id fmt eng rc
-  if ne with_cap ulong 0
-    j_cu t_jk_bytes get g_in_len 0
-    j_cu t_jk_capb CAPSULE_LEN
-    j_cap_hex
-  end
-  app_emit_inspect_body fmt eng rc
-  if lt with_cap ulong 2
-    oput uchar 125
-  end
-end
-
 fn app_inspect_run with_cap ulong to int
   off = ulong 0
   n = get g_in_len 0
@@ -942,10 +874,7 @@ fn app_inspect_run with_cap ulong to int
     ret int RC_USAGE
   end
   eng = get g_cli 4
-  if eq eng ENG_AUTO
-    eng = app_pick_engine_auto fmt
-  end
-  if ne with_cap ulong 0
+  if or eq eng ENG_AUTO ne with_cap ulong 0
     eng = app_pick_engine_auto fmt
   end
   rc = app_run_engine fmt eng off n
@@ -955,7 +884,28 @@ fn app_inspect_run with_cap ulong to int
       ret int RC_IO
     end
   end
-  app_emit_inspect_json fmt eng rc with_cap
+  j_hdr t_jv_insp
+  f0 = fmt
+  if gt f0 ulong 17
+    f0 = ulong 0
+  end
+  app_emit_nth_kv t_jk_fmt t_fmt_tbl f0
+  e0 = eng
+  if gt e0 ulong 7
+    e0 = ulong 0
+  end
+  app_emit_nth_kv t_jk_eng t_eng_tbl e0
+  j_cu t_jk_rc rc
+  app_emit_nth_kv t_jk_verd t_verd_tbl app_pick_verd_id fmt eng rc
+  if ne with_cap ulong 0
+    j_cu t_jk_bytes get g_in_len 0
+    j_cu t_jk_capb CAPSULE_LEN
+    j_cap_hex
+  end
+  app_emit_inspect_body fmt eng rc
+  if lt with_cap ulong 2
+    oput uchar 125
+  end
   if eq with_cap ulong 0
     onl
     frc = app_flush_out_or_bin shl ulong 1 eng

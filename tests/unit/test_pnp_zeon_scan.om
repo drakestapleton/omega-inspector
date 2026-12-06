@@ -4,6 +4,15 @@ note tests/unit/test_pnp_zeon_scan.om -- Pure-OM-2 unit test for Paper #18 & sta
 text t_ut_4cnf "p cnf 4 4\n1 2 3 4 0\n-1 0\n-2 0\n-3 0\n"
 text t_ut_v13cnf "p cnf 13 2\n13 1 0\n-1 0\n"
 text t_ut_ind_retry "fn helper to void\n  arr = new uchar 4 0\n  w = write 1 arr 0 1\nend\nfn loop to void\n  while true\n    helper\n  end\nend\n"
+text t_ut_om2_8p "om2\nfn f8 a ulong b ulong c ulong d ulong e ulong f ulong g ulong h ulong to ulong\n  v0 = add a b\n  v1 = add c d\n  v2 = add e f\n  v3 = add g h\n  v4 = add v0 v1\n  v5 = add v2 v3\n  v6 = add v4 v5\n  v7 = add v6 ulong 1\n  v8 = add v7 ulong 1\n  v9 = add v8 ulong 1\n  ret v9\nend\n"
+text t_ut_om1_reg "fn f1 a ulong b ulong to ulong\n  v0 = add a b\n  v1 = add v0 1\n  v2 = add v1 1\n  v3 = add v2 1\n  v4 = add v3 1\n  v5 = add v4 1\n  v6 = add v5 1\n  v7 = add v6 1\n  v8 = add v7 1\n  v9 = add v8 1\n  v10 = add v9 1\n  v11 = add v10 1\n  v12 = add v11 1\n  v13 = add v12 1\n  v14 = add v13 1\n  ret v14\nend\n"
+text t_ut_e16_res "om2\nfn main to int\n  out = ulong 1\n  ret 0\nend\n"
+text t_ut_e16_host "om2\nfn main to int\n  b = new uchar 4 0\n  write 1 b 0 4\n  ret 0\nend\n"
+text t_ut_e11 "om2\nfn main to int\n  x = 0\n  ret 0\nend\n"
+text t_ut_e11_ok "om2\nfn main to int\n  x = ulong 1\n  x = 0\n  y = 3.14f64\n  ret 0\nend\n"
+text t_ut_e9_om2 "om2\nfn f9 a view uchar * b view uchar * c view uchar * d ulong e ulong f ulong to ulong\n  ret d\nend\n"
+text t_ut_e25_mac "target a64macos\nom2\nfn main to int\n  p = fork\n  ret 0\nend\n"
+text t_ut_mac_ok "target a64macos\nom2\nfn main to int\n  t = realns\n  s = sleepns ulong 1\n  ret 0\nend\n"
 
 fn ut_copy_text s view uchar * to ulong
   n = len s
@@ -104,6 +113,60 @@ fn main to int
   end
   if lt get pz_scan_st 15 ulong 1
     ret 52
+  end
+
+  note OM-2 8-param + spilled registers (>16) passes --strict with spill_regs=1, reg_over=0
+  n1 = ut_copy_text t_ut_om2_8p
+  if ne pz_scan_om ulong 0 n1 ulong 1 RC_OK
+    ret 53
+  end
+  if or ne get pz_scan_st 23 ulong 1 ne get pz_scan_st 10 ulong 0
+    ret 54
+  end
+
+  note Legacy OM-1 >=16 registers still refused with reg_over=1, spill_regs=0
+  n2 = ut_copy_text t_ut_om1_reg
+  if ne pz_scan_om ulong 0 n2 ulong 1 RC_RESIDUAL_RETRY
+    ret 55
+  end
+  if or ne get pz_scan_st 10 ulong 1 ne get pz_scan_st 23 ulong 0
+    ret 56
+  end
+
+  note Static error 16: reserved word LHS and bare host word statement
+  n3 = ut_copy_text t_ut_e16_res
+  if or ne pz_scan_om ulong 0 n3 ulong 1 RC_RESIDUAL_RETRY or ne get pz_scan_st 24 ulong 1 or ne get pz_scan_st 28 ulong 16 ne get pz_scan_st 29 ulong 3
+    ret 57
+  end
+  n4s = ut_copy_text t_ut_e16_host
+  if or ne pz_scan_om ulong 0 n4s ulong 1 RC_RESIDUAL_RETRY or ne get pz_scan_st 24 ulong 1 or ne get pz_scan_st 28 ulong 16 ne get pz_scan_st 29 ulong 4
+    ret 58
+  end
+
+  note Static error 11: bare numeric literal on new var vs valid reassign + f64 suffix
+  n5 = ut_copy_text t_ut_e11
+  if or ne pz_scan_om ulong 0 n5 ulong 1 RC_RESIDUAL_RETRY or ne get pz_scan_st 25 ulong 1 ne get pz_scan_st 28 ulong 11
+    ret 59
+  end
+  n6 = ut_copy_text t_ut_e11_ok
+  if ne pz_scan_om ulong 0 n6 ulong 1 RC_OK
+    ret 60
+  end
+
+  note Static error 9: >8 slots in OM-2
+  n7 = ut_copy_text t_ut_e9_om2
+  if or ne pz_scan_om ulong 0 n7 ulong 1 RC_RESIDUAL_RETRY or ne get pz_scan_st 26 ulong 1 ne get pz_scan_st 28 ulong 9
+    ret 61
+  end
+
+  note Static error 25: Linux-only host word in target a64macos vs valid realns/sleepns
+  n8 = ut_copy_text t_ut_e25_mac
+  if or ne pz_scan_om ulong 0 n8 ulong 1 RC_RESIDUAL_RETRY or ne get pz_scan_st 27 ulong 1 ne get pz_scan_st 28 ulong 25
+    ret 62
+  end
+  n9 = ut_copy_text t_ut_mac_ok
+  if ne pz_scan_om ulong 0 n9 ulong 1 RC_OK
+    ret 63
   end
   ret 0
 end

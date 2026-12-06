@@ -19,16 +19,14 @@ fn os_argv idx ulong to long
   ret n
 end
 
-fn os_read_stdin to long
+fn os_read_fd fd int to long
   tot = ulong 0
   while lt tot IN_CAP bound 2097152
-    k = read 0 g_in tot sub IN_CAP tot
+    k = read fd g_in tot sub IN_CAP tot
     if le k long 0
-      if lt k long 0
-        if eq tot ulong 0
-          put g_in_len 0 ulong 0
-          ret k
-        end
+      if and lt k long 0 eq tot ulong 0
+        put g_in_len 0 ulong 0
+        ret k
       end
       break
     end
@@ -36,6 +34,10 @@ fn os_read_stdin to long
   end
   put g_in_len 0 tot
   ret long tot
+end
+
+fn os_read_stdin to long
+  ret os_read_fd int 0
 end
 
 fn os_read_file to long
@@ -47,100 +49,58 @@ fn os_read_file to long
   if lt fd long 0
     ret long -1
   end
-  tot = ulong 0
-  while lt tot IN_CAP bound 2097152
-    k = read int fd g_in tot sub IN_CAP tot
-    if le k long 0
-      if lt k long 0
-        if eq tot ulong 0
-          cl = fclose int fd
-          put g_in_len 0 ulong 0
-          ret long -1
-        end
-      end
-      break
-    end
-    tot = add tot ulong k
-  end
+  r = os_read_fd int fd
   cl = fclose int fd
-  put g_in_len 0 tot
-  ret long tot
+  ret r
 end
 
-fn os_write_cap_file to long
-  plen = get g_cap_path_len 0
-  if or eq plen ulong 0 gt plen ulong 1023
-    ret long -1
-  end
-  fd = fopen g_cap_path 0 plen 577 420
-  if lt fd long 0
-    ret long -1
-  end
+fn os_write_fd fd int buf view uchar * n ulong to long
   sent = ulong 0
-  while lt sent CAPSULE_LEN bound 672
-    w = write int fd g_cap sent sub CAPSULE_LEN sent
+  while lt sent n bound 2097152
+    w = write fd buf sent sub n sent
     if le w long 0
-      cl = fclose int fd
       ret long -1
     end
     sent = add sent ulong w
   end
+  ret long sent
+end
+
+fn os_write_file_buf path view uchar * plen ulong buf view uchar * n ulong to long
+  if or eq plen ulong 0 gt plen ulong 1023
+    ret long -1
+  end
+  fd = fopen path 0 plen 577 420
+  if lt fd long 0
+    ret long -1
+  end
+  w = os_write_fd int fd buf n
   fs = fsync int fd
   cl = fclose int fd
-  if lt fs long 0
+  if or lt w long 0 lt fs long 0
     ret long -1
   end
   ret long 0
 end
 
+fn os_write_cap_file to long
+  ret os_write_file_buf g_cap_path get g_cap_path_len 0 g_cap CAPSULE_LEN
+end
+
 fn os_write_stdout_out n ulong to long
-  sent = ulong 0
-  while lt sent n bound 65536
-    w = write 1 g_out sent sub n sent
-    if le w long 0
-      ret long -1
-    end
-    sent = add sent ulong w
-  end
-  ret long sent
+  ret os_write_fd int 1 g_out n
 end
 
 fn os_write_gen_stdout to long
-  n = get g_gen_len 0
-  sent = ulong 0
-  while lt sent n bound 131072
-    w = write 1 g_gen sent sub n sent
-    if le w long 0
-      ret long -1
-    end
-    sent = add sent ulong w
-  end
-  ret long sent
+  ret os_write_fd int 1 g_gen get g_gen_len 0
 end
 
 fn os_write_cap_stdout to long
-  sent = ulong 0
-  while lt sent CAPSULE_LEN bound 672
-    w = write 1 g_cap sent sub CAPSULE_LEN sent
-    if le w long 0
-      ret long -1
-    end
-    sent = add sent ulong w
-  end
-  ret long sent
+  ret os_write_fd int 1 g_cap CAPSULE_LEN
 end
 
 fn os_write_stderr_text s view uchar * to long
-  n = len s
-  sent = ulong 0
-  while lt sent n bound 4096
-    w = write 2 s sent sub n sent
-    if le w long 0
-      ret long -1
-    end
-    sent = add sent ulong w
-  end
-  ret long sent
+  ret os_write_fd int 2 s len s
 end
 
 fn os_monons to ulong
@@ -156,32 +116,10 @@ fn os_stdin_is_tty to ulong
 end
 
 fn os_write_in_file n ulong to long
-  plen = get g_path_len 0
-  if or eq plen ulong 0 gt plen ulong 1023
-    ret long -1
-  end
   if gt n IN_CAP
     ret long -1
   end
-  fd = fopen g_path 0 plen 577 420
-  if lt fd long 0
-    ret long -1
-  end
-  sent = ulong 0
-  while lt sent n bound 2097152
-    w = write int fd g_in sent sub n sent
-    if le w long 0
-      cl = fclose int fd
-      ret long -1
-    end
-    sent = add sent ulong w
-  end
-  fs = fsync int fd
-  cl = fclose int fd
-  if lt fs long 0
-    ret long -1
-  end
-  ret long 0
+  ret os_write_file_buf g_path get g_path_len 0 g_in n
 end
 
 fn os_http_listen port ulong ip_u32 ulong to long

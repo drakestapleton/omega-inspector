@@ -252,9 +252,11 @@ global pz_scan_fn_ps    ulong 256
 global pz_scan_fn_side  ulong 256
 global pz_scan_edge_u   ulong 1024
 global pz_scan_edge_v   ulong 1024
-global pz_scan_st       ulong 24
+global pz_scan_st       ulong 32
 global pz_scan_line     uchar 512
 global pz_scan_tok      uchar 128
+global pz_scan_etok     uchar 64
+global pz_scan_pnam     uchar 64
 
 note --- Shared Texts ---
 text t_ver      "omega-inspector 1.0.0 (pure OM-2)\n"
@@ -282,6 +284,8 @@ text t_eng_tbl  "auto|clockfree|bell|layers|trace|mrmoe|poset|pnp|"
 text t_cmd_tbl  "auto|inspect|scan|bisect|verify-capsule|--self-test|gendemo|help|--version|ui|--sandbox-probe|"
 text t_dm_tbl   "coupled|ramp|drop|retry|mdc|cycle|hall|"
 text t_cf_p2    "!%%'+'139mu"
+text t_cf_demo  "1409:DIB50"
+text t_cl_fk    "0120:@"
 text t_en_pos   "poset"
 text t_en_pnp   "pnp"
 
@@ -290,15 +294,7 @@ text t_verd_tbl "PASS|FAIL|CLEAN|COUPLED_BUG|SHARED_LOAD_SPIKE|DEADLOCK_CYCLE|HA
 
 text t_kw_om2   "om2"
 text t_kw_note  "note"
-text t_kw_fn    "fn"
-text t_kw_end   "end"
-text t_kw_new   "new"
-text t_kw_view  "view"
-text t_kw_edit  "edit"
-text t_kw_ctrl  "while|for|if|"
-text t_kw_scfl  "bound|get|and|or|xor|"
-text t_kw_sides "write|fopen|send|fork|execprog|execpure|"
-text t_kw_decls "global|text|const|struct|layout|"
+text t_kw_all   "socknew|listen|accept|dupfd|getdnts|connect|bind|waitpid|fstat|recv|waitio|pipefds|sockname|cwd|readlnk|sockopt|stat|link|symlnk|chmod|faccess|lstat|chown|fchdir|memfd|setsid|getpgid|setpgid|getsid|syncfs|shutdown|devctl|mapnew|mapdrop|mapread|mapwrite|devcall|uvmctl|mapaddr|mapget|mapset|maphold|mapbind|flock|peercred|pollfds|sendmsg|peername|vfioctl|vfiomap|vfiomapw|eventfd|vfioirq|execenv|prlimit|cpuset|cpuget|cpunow|setprio|getprio|kfdctl|kfdmap|kfdres|sendfd|recvfd|send|fork|execprog|execpure|write|fopen|read|fclose|fsync|fchmod|fseek|monons|unlink|makedir|sleepns|argcnt|argread|renames|rmdir|killpid|getpid|realns|random|envcnt|envread|chdir|ftrunc|getuid|geteuid|getgid|getegid|truncate|getppid|umask|fdsync|pread|pwrite|while|for|if|bound|get|and|or|xor|global|text|const|struct|fn|end|note|new|view|edit|to|bool|uchar|u8|ushort|u16|uint|u32|ulong|u64|byte|i8|short|i16|int|i32|long|i64|f32|f64|void|add|sub|mul|div|rem|shl|shr|eq|ne|lt|le|gt|ge|neg|not|len|true|false|else|ret|put|free|exit|break|trap|own|bitcast|fsqrt|fabs|fmin|fmax|sizeof|offsetof|continue|qty|fma|cpufence|cpurelax|enlarge|layout|inline|export|out|rotr|rotl|unroll|fresh|abstract|seal|open|holds|field|at|little|big|part|ops|dit|scrub|om2|target|a64macos|"
 text t_om_kw    "om2|note|fn|global|text|const|struct|layout|target|"
 text t_http_m   "GET |POST |PUT |DELETE |HEAD |PATCH |OPTIONS |"
 text t_kw_reqid "req_id"
@@ -338,8 +334,13 @@ text t_jk_fnv   "fnv64"
 text t_jk_sat   "sat"
 text t_jk_cycf  "cycle_found"
 text t_jk_skcf  "skew_conflict"
-text t_scan_k   "functions|edges|max_regs|reg_warn|reg_over|param_over6|decl_after_fn|nested_new|long_ident|eager_bounds|unbounded_while|witt_xor_guard|call_cycles|zeon_retry_trap|"
-text t_scan_i   "01@9:8567;<=>?"
+text t_scan_k   "functions|edges|max_regs|reg_warn|reg_over|spill_regs|param_over6|decl_after_fn|nested_new|long_ident|eager_bounds|unbounded_while|witt_xor_guard|call_cycles|zeon_retry_trap|err16_syntax|err11_ambig|err9_params|err25_target|"
+text t_scan_i   "01@9:G8567;<=>?HIJK"
+text t_scan_fe  ",\"first_error\":{\"code\":"
+text t_scan_fl  ",\"line\":"
+text t_scan_ft  ",\"token\":\""
+text t_scan_fh  "\",\"hint\":\""
+text t_scan_h   "reserved word as name; rename it|host word returns value; bind with r = <word>|bare number needs type; e.g. x = ulong 0|too many param slots (>8 OM-2); pack args|too many param slots (>6 OM-1); add om2 or pack|unsupported host word on a64macos|"
 text t_bis_k    "n|linear_extensions|probe_u|probe_v|c_lt|c_gt|minimax_depth|best_split|lock_u|lock_v|shard_a|shard_b|"
 text t_bis_i    "012345672345"
 text t_tr_k     "records|joined|drops|mdc_found|deadlock_hop|hall_jobs|hall_slots|hall_mask|vis|packed|coupled_bytes|shuf_bytes|blowup_permille|cause|"

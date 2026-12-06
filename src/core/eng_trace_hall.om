@@ -5,7 +5,7 @@ fn tr_validate_wire off ulong n ulong to ulong
   if or lt n ulong 72 not in_eq_at off t_omtr01
     ret RC_CAUSAL_FAIL
   end
-  ver = in_u16 add off ulong 6
+  ver = in_ule add off ulong 6 ulong 2
   cal = in_u64 add off ulong 8
   rcnt = in_u32 add off ulong 16
   if or ne ver ulong 1 eq cal ulong 0
@@ -32,8 +32,8 @@ fn tr_validate_wire off ulong n ulong to ulong
     ret RC_CAUSAL_FAIL
   end
   put tr_meta 0 rcnt
-  put tr_meta 1 in_u16 add off ulong 20
-  put tr_meta 2 in_u16 add off ulong 22
+  put tr_meta 1 in_ule add off ulong 20 ulong 2
+  put tr_meta 2 in_ule add off ulong 22 ulong 2
   ret RC_OK
 end
 
@@ -109,12 +109,14 @@ fn tr_ingest_all base ulong to void
   while lt i n bound 2049
     rec_off = add base add ulong 24 mul i ulong 24
     rid = in_u32 rec_off
+    hop = in_u32 add rec_off ulong 4
+    par = in_u32 add rec_off ulong 8
     bxy = in_u32 add rec_off ulong 12
     ssy = in_u32 add rec_off ulong 20
     role = and shr bxy ulong 16 ulong 255
-    tr_mdc_ingest in_u32 add rec_off ulong 16 and ssy ulong 65535 and shr ssy ulong 24 ulong 255 rid in_u32 add rec_off ulong 4
+    tr_mdc_ingest in_u32 add rec_off ulong 16 and ssy ulong 65535 and shr ssy ulong 24 ulong 255 rid hop
     if eq role ulong 2
-      tr_dl_add in_u32 add rec_off ulong 4 in_u32 add rec_off ulong 8
+      tr_dl_add hop par
     else
       if eq role ulong 3
         r = get tr_hall_res 0
@@ -123,20 +125,20 @@ fn tr_ingest_all base ulong to void
           put tr_hall_res 0 add r ulong 1
         end
       else
-        tr_dl_add in_u32 add rec_off ulong 4 in_u32 add rec_off ulong 8
+        tr_dl_add hop par
         if lt rid OT_MAX_REQ
           put tr_req_seen rid uchar 1
           put tr_req_bkt rid and bxy ulong 65535
           if eq role ulong 0
             put tr_req_syma rid uchar and shr ssy ulong 16 ulong 3
-            put tr_req_hopa rid in_u32 add rec_off ulong 4
-            put tr_req_para rid in_u32 add rec_off ulong 8
+            put tr_req_hopa rid hop
+            put tr_req_para rid par
             put tr_req_arma rid uchar and shr bxy ulong 24 ulong 255
           else
             put tr_req_has_b rid uchar 1
             put tr_req_symb rid uchar and shr ssy ulong 16 ulong 3
-            put tr_req_hopb rid in_u32 add rec_off ulong 4
-            put tr_req_parb rid in_u32 add rec_off ulong 8
+            put tr_req_hopb rid hop
+            put tr_req_parb rid par
             put tr_req_armb rid uchar and shr bxy ulong 24 ulong 255
           end
         end
@@ -299,28 +301,6 @@ fn tr_pred_b a ulong has_drops ulong to ulong
   ret a
 end
 
-fn tr_calc_vis use_shuf ulong to ulong
-  n = get tr_meta 5
-  if eq n ulong 0
-    ret ulong 0
-  end
-  hd = get tr_meta 6
-  m = ulong 0
-  i = ulong 0
-  while lt i n bound 1025
-    a = ulong get tr_ord_a i
-    b = ulong get tr_ord_b i
-    if ne use_shuf ulong 0
-      b = ulong get tr_ord_shuf i
-    end
-    if eq b tr_pred_b a hd
-      m = add m ulong 1
-    end
-    i = add i ulong 1
-  end
-  ret div mul m ulong 255 n
-end
-
 fn tr_get_b idx ulong use_shuf ulong to ulong
   if ne use_shuf ulong 0
     ret ulong get tr_ord_shuf idx
@@ -328,70 +308,50 @@ fn tr_get_b idx ulong use_shuf ulong to ulong
   ret ulong get tr_ord_b idx
 end
 
-fn tr_enc_pair j ulong use_shuf ulong packed ulong to void
-  hd = get tr_meta 6
-  a0 = ulong get tr_ord_a j
-  a1 = ulong get tr_ord_a add j ulong 1
-  e0 = xor tr_get_b j use_shuf tr_pred_b a0 hd
-  e1 = xor tr_get_b add j ulong 1 use_shuf tr_pred_b a1 hd
-  tr_c_add2 a0
-  tr_c_add2 a1
-  if eq packed ulong 0
-    tr_c_add2 e0
-    tr_c_add2 e1
-    ret
-  end
-  if eq or e0 e1 ulong 0
-    tr_c_addbit ulong 0
-  else
-    tr_c_addbit ulong 1
-    tr_c_add2 e0
-    tr_c_add2 e1
-  end
-end
-
-fn tr_dec_pair_check j ulong use_shuf ulong packed ulong to ulong
-  hd = get tr_meta 6
-  da0 = tr_c_take2
-  da1 = tr_c_take2
-  de0 = ulong 0
-  de1 = ulong 0
-  if eq packed ulong 0
-    de0 = tr_c_take2
-    de1 = tr_c_take2
-  else
-    if ne tr_c_takebit ulong 0
-      de0 = tr_c_take2
-      de1 = tr_c_take2
-    end
-  end
-  if or ne da0 ulong get tr_ord_a j ne da1 ulong get tr_ord_a add j ulong 1
-    ret RC_CAUSAL_FAIL
-  end
-  if ne xor de0 tr_pred_b da0 hd tr_get_b j use_shuf
-    ret RC_CAUSAL_FAIL
-  end
-  if ne xor de1 tr_pred_b da1 hd tr_get_b add j ulong 1 use_shuf
-    ret RC_CAUSAL_FAIL
-  end
-  ret RC_OK
-end
-
 fn tr_encode_run use_shuf ulong packed ulong to long
   n = get tr_meta 5
+  hd = get tr_meta 6
   put tr_meta 7 ulong 16
   put tr_cbuf 0 uchar 2
   put tr_cbuf 1 uchar packed
   i = ulong 0
   while lt add i ulong 1 n bound 1024
-    tr_enc_pair i use_shuf packed
+    a0 = ulong get tr_ord_a i
+    a1 = ulong get tr_ord_a add i ulong 1
+    e0 = xor tr_get_b i use_shuf tr_pred_b a0 hd
+    e1 = xor tr_get_b add i ulong 1 use_shuf tr_pred_b a1 hd
+    tr_c_add2 a0
+    tr_c_add2 a1
+    if eq packed ulong 0
+      tr_c_add2 e0
+      tr_c_add2 e1
+    else
+      if eq or e0 e1 ulong 0
+        tr_c_addbit ulong 0
+      else
+        tr_c_addbit ulong 1
+        tr_c_add2 e0
+        tr_c_add2 e1
+      end
+    end
     i = add i ulong 2
   end
   enc_bits = get tr_meta 7
   put tr_meta 7 ulong 16
   j = ulong 0
   while lt add j ulong 1 n bound 1024
-    if ne tr_dec_pair_check j use_shuf packed RC_OK
+    da0 = tr_c_take2
+    da1 = tr_c_take2
+    de0 = ulong 0
+    de1 = ulong 0
+    if or eq packed ulong 0 ne tr_c_takebit ulong 0
+      de0 = tr_c_take2
+      de1 = tr_c_take2
+    end
+    if or ne da0 ulong get tr_ord_a j ne da1 ulong get tr_ord_a add j ulong 1
+      ret long -1
+    end
+    if or ne xor de0 tr_pred_b da0 hd tr_get_b j use_shuf ne xor de1 tr_pred_b da1 hd tr_get_b add j ulong 1 use_shuf
       ret long -1
     end
     j = add j ulong 2
@@ -442,8 +402,7 @@ fn tr_orient_cause to ulong
 end
 
 fn tr_analyze_omtr01 off ulong n ulong strict ulong to ulong
-  vr = tr_validate_wire off n
-  if ne vr RC_OK
+  if ne tr_validate_wire off n RC_OK
     ret RC_CAUSAL_FAIL
   end
   tr_ingest_all off
@@ -454,11 +413,19 @@ fn tr_analyze_omtr01 off ulong n ulong strict ulong to ulong
   tr_detect_hall
   tr_flatten_joined
   tr_shuffle_local16
-  vis = tr_calc_vis ulong 0
-  pk = ulong 0
-  if ge vis ulong 91
-    pk = ulong 1
+  tn = get tr_meta 5
+  hd = get tr_meta 6
+  vis = ulong 0
+  if gt tn ulong 0
+    m = ulong 0
+    for i ulong tn bound 1025
+      if eq ulong get tr_ord_b i tr_pred_b ulong get tr_ord_a i hd
+        m = add m ulong 1
+      end
+    end
+    vis = div mul m ulong 255 tn
   end
+  pk = flagu ge vis ulong 91
   cb = tr_encode_run ulong 0 pk
   sb = tr_encode_run ulong 1 pk
   if or lt cb long 0 lt sb long 0
@@ -468,13 +435,12 @@ fn tr_analyze_omtr01 off ulong n ulong strict ulong to ulong
   if and gt sb cb gt cb long 0
     bp = div mul sub sb cb long 1000 cb
   end
-  cs = tr_orient_cause
   put tr_res 0 long vis
   put tr_res 1 long pk
   put tr_res 2 cb
   put tr_res 3 sb
   put tr_res 4 bp
-  put tr_res 6 long cs
+  put tr_res 6 long tr_orient_cause
   if gt get tr_hall_res 1 ulong 0
     ret RC_UNSAT_TRAP
   end
@@ -528,36 +494,29 @@ fn tr_g_end to void
   tr_g_put_le mac ulong 8
 end
 
-fn tr_gen_ab mode ulong to void
-  rcnt = ulong 256
-  if eq mode ulong 2
-    rcnt = ulong 248
-  end
-  tr_g_begin rcnt ulong 4
-  for i ulong 128
-    ha = add mul i ulong 2 ulong 1
-    hb = add ha ulong 1
-    sym = and i ulong 1
-    if eq mode ulong 1
-      sym = ulong 0
-      if ge i ulong 64
-        sym = ulong 1
-      end
-    end
-    if and eq mode ulong 2 eq rem i ulong 16 ulong 0
-      tr_g_rec i ha ulong 0 ulong 1 ulong 0 ulong 131072
-    else
-      ss = shl sym ulong 16
-      tr_g_rec i ha ulong 0 ulong 1 ulong 0 ss
-      tr_g_rec i hb ha ulong 65537 ulong 0 ss
-    end
-  end
-  tr_g_end
-end
-
 fn tr_gen_demo k ulong to void
   if le k ulong 2
-    tr_gen_ab k
+    rcnt = ulong 256
+    if eq k ulong 2
+      rcnt = ulong 248
+    end
+    tr_g_begin rcnt ulong 4
+    for i ulong 128
+      ha = add mul i ulong 2 ulong 1
+      hb = add ha ulong 1
+      sym = and i ulong 1
+      if eq k ulong 1
+        sym = flagu ge i ulong 64
+      end
+      if and eq k ulong 2 eq rem i ulong 16 ulong 0
+        tr_g_rec i ha ulong 0 ulong 1 ulong 0 ulong 131072
+      else
+        ss = shl sym ulong 16
+        tr_g_rec i ha ulong 0 ulong 1 ulong 0 ss
+        tr_g_rec i hb ha ulong 65537 ulong 0 ss
+      end
+    end
+    tr_g_end
     ret
   end
   if eq k ulong 3

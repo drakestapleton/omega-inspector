@@ -72,31 +72,37 @@ scan_one() {
   nnew="$(extract_num "$out" nested_new)"
   lident="$(extract_num "$out" long_ident)"
   regov="$(extract_num "$out" reg_over)"
+  spill="$(extract_num "$out" spill_regs)"
   pover="$(extract_num "$out" param_over6)"
   ebnd="$(extract_num "$out" eager_bounds)"
   witt="$(extract_num "$out" witt_xor_guard)"
   cycs="$(extract_num "$out" call_cycles)"
   daf="$(extract_num "$out" decl_after_fn)"
+  e16="$(extract_num "$out" err16_syntax)"
+  e11="$(extract_num "$out" err11_ambig)"
+  e9="$(extract_num "$out" err9_params)"
+  e25="$(extract_num "$out" err25_target)"
 
   zeon="${zeon:-0}"; unb="${unb:-0}"; nnew="${nnew:-0}"; lident="${lident:-0}"
-  regov="${regov:-0}"; pover="${pover:-0}"; ebnd="${ebnd:-0}"; witt="${witt:-0}"
-  cycs="${cycs:-0}"; daf="${daf:-0}"
+  regov="${regov:-0}"; spill="${spill:-0}"; pover="${pover:-0}"; ebnd="${ebnd:-0}"
+  witt="${witt:-0}"; cycs="${cycs:-0}"; daf="${daf:-0}"
+  e16="${e16:-0}"; e11="${e11:-0}"; e9="${e9:-0}"; e25="${e25:-0}"
 
-  if [ "$zeon" -gt 0 ] || [ "$unb" -gt 0 ] || [ "$nnew" -gt 0 ] || [ "$lident" -gt 0 ]; then
+  if [ "$zeon" -gt 0 ] || [ "$unb" -gt 0 ] || [ "$nnew" -gt 0 ] || [ "$lident" -gt 0 ] || [ "$e16" -gt 0 ] || [ "$e11" -gt 0 ] || [ "$e9" -gt 0 ] || [ "$e25" -gt 0 ]; then
     SCAN_BLOCKED=$((SCAN_BLOCKED + 1))
-    echo "[omega-inspector] BLOCK $f: zeon_retry_trap=$zeon unbounded_while=$unb nested_new=$nnew long_ident=$lident" >&2
+    echo "[omega-inspector] BLOCK $f: zeon_retry_trap=$zeon unbounded_while=$unb nested_new=$nnew long_ident=$lident err16=$e16 err11=$e11 err9=$e9 err25=$e25" >&2
     return 0
   fi
 
   if [ "$STRICT" = "1" ]; then
     SCAN_BLOCKED=$((SCAN_BLOCKED + 1))
-    echo "[omega-inspector] BLOCK(strict) $f: rc=$rc reg_over=$regov param_over6=$pover eager_bounds=$ebnd witt_xor=$witt cycles=$cycs decl_after_fn=$daf" >&2
+    echo "[omega-inspector] BLOCK(strict) $f: rc=$rc reg_over=$regov spill_regs=$spill param_over6=$pover eager_bounds=$ebnd witt_xor=$witt cycles=$cycs decl_after_fn=$daf" >&2
     return 0
   fi
 
   SCAN_ADVISORY=$((SCAN_ADVISORY + 1))
   if [ "${OMEGA_INSPECTOR_VERBOSE:-0}" = "1" ]; then
-    echo "[omega-inspector] NOTE $f: reg_over=$regov param_over6=$pover eager_bounds=$ebnd witt_xor=$witt cycles=$cycs decl_after_fn=$daf" >&2
+    echo "[omega-inspector] NOTE $f: reg_over=$regov spill_regs=$spill param_over6=$pover eager_bounds=$ebnd witt_xor=$witt cycles=$cycs decl_after_fn=$daf" >&2
   fi
   return 0
 }

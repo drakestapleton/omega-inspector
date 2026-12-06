@@ -1,17 +1,21 @@
 note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 note src/core/eng_clockfree.om -- Paper #11 (20-op ctrl, WPL 4 collisions, DAG/skew) & Paper #13 (Layers & MDL).
 
+fn cf_fail to void
+  put cf_io_st 2 ulong 2
+end
+
 fn cf_limited cap ulong to ulong
   pos = get cf_io_st 0
   endp = get cf_io_st 1
   if gt add pos ulong 4 endp
-    put cf_io_st 2 ulong 2
+    cf_fail
     ret ulong 0
   end
   v = in_u32 pos
   put cf_io_st 0 add pos ulong 4
   if ge v cap
-    put cf_io_st 2 ulong 2
+    cf_fail
     ret ulong 0
   end
   ret v
@@ -27,7 +31,7 @@ end
 
 fn cf_need bit ulong to void
   if eq and get cf_cfg 1 bit ulong 0
-    put cf_io_st 2 ulong 2
+    cf_fail
   end
 end
 
@@ -49,7 +53,7 @@ fn cf_reset to void
     ret
   end
   if lt n ulong 2
-    put cf_io_st 2 ulong 2
+    cf_fail
     ret
   end
   arm = cf_limited ulong 4
@@ -106,7 +110,7 @@ fn cf_exchange to void
     ret
   end
   if or lt d a lt c b
-    put cf_io_st 2 ulong 2
+    cf_fail
     ret
   end
   lo = sub c d
@@ -228,7 +232,7 @@ fn cf_choose to void
     ret
   end
   if and ne training ulong 0 ne get cf_cfg 15 ulong 0
-    put cf_io_st 2 ulong 2
+    cf_fail
     ret
   end
   for k ulong 4
@@ -238,14 +242,14 @@ fn cf_choose to void
       ret
     end
     if or eq u v ge get cf_edges cf_idx u v ulong 255
-      put cf_io_st 2 ulong 2
+      cf_fail
       ret
     end
     p = cf_idx u v
     for h ulong k bound 4
       prev = get cf_proposed h
       if or eq prev p eq prev cf_idx v u
-        put cf_io_st 2 ulong 2
+        cf_fail
         ret
       end
     end
@@ -272,7 +276,7 @@ fn cf_revise to void
     ret
   end
   if eq weight ulong 0
-    put cf_io_st 2 ulong 2
+    cf_fail
     ret
   end
   p = get cf_plan 0
@@ -280,7 +284,7 @@ fn cf_revise to void
   if ne get cf_plan 2 ulong 0
     f = get cf_plan 1
     if ge get cf_tries f ulong 100000000
-      put cf_io_st 2 ulong 2
+      cf_fail
       ret
     end
     put cf_tries f add get cf_tries f ulong 1
@@ -324,16 +328,39 @@ fn cf_freeze to void
   cf_mark ulong 512
 end
 
-fn cf_verify_res_pkt fld ulong n ulong groups ulong used ulong to void
+fn cf_encode_res_fld fld ulong n ulong groups ulong to void
+  for i ulong groups bound 16
+    put cf_packet i uchar 0
+  end
+  used = groups
+  for j ulong n bound 64
+    a = cf_limited ulong 256
+    if ne get cf_io_st 2 ulong 0
+      ret
+    end
+    if and eq fld ulong 1 gt a ulong 127
+      cf_fail
+      ret
+    end
+    put cf_actual j a
+    v = get cf_commit j
+    if eq fld ulong 1
+      v = get cf_masks j
+    end
+    if ne a v
+      g = div j ulong 8
+      put cf_packet g uchar or ulong get cf_packet g shl ulong 1 rem j ulong 8
+      put cf_packet used uchar a
+      used = add used ulong 1
+    end
+  end
   cursor = groups
   for j ulong n bound 64
     v = get cf_commit j
     if eq fld ulong 1
       v = get cf_masks j
     end
-    pb = ulong get cf_packet div j ulong 8
-    bm = shl ulong 1 rem j ulong 8
-    if ne and pb bm ulong 0
+    if ne and ulong get cf_packet div j ulong 8 shl ulong 1 rem j ulong 8 ulong 0
       v = ulong get cf_packet cursor
       cursor = add cursor ulong 1
     end
@@ -347,41 +374,10 @@ fn cf_verify_res_pkt fld ulong n ulong groups ulong used ulong to void
   end
 end
 
-fn cf_encode_res_fld fld ulong n ulong groups ulong to void
-  for i ulong groups bound 16
-    put cf_packet i uchar 0
-  end
-  used = groups
-  for j ulong n bound 64
-    a = cf_limited ulong 256
-    if ne get cf_io_st 2 ulong 0
-      ret
-    end
-    if and eq fld ulong 1 gt a ulong 127
-      put cf_io_st 2 ulong 2
-      ret
-    end
-    put cf_actual j a
-    v = get cf_commit j
-    if eq fld ulong 1
-      v = get cf_masks j
-    end
-    if ne a v
-      g = div j ulong 8
-      b = ulong get cf_packet g
-      bit = shl ulong 1 rem j ulong 8
-      put cf_packet g uchar or b bit
-      put cf_packet used uchar a
-      used = add used ulong 1
-    end
-  end
-  cf_verify_res_pkt fld n groups used
-end
-
 fn cf_dispatch_op op ulong to void
   if eq op ulong 2
     if ne and get cf_cfg 1 ulong 1 ulong 0
-      put cf_io_st 2 ulong 2
+      cf_fail
       ret
     end
     x = cf_limited ulong 128
@@ -435,7 +431,7 @@ fn cf_dispatch_op op ulong to void
       ret
     end
     if or eq x ulong 0 eq y ulong 0
-      put cf_io_st 2 ulong 2
+      cf_fail
       ret
     end
     put cf_rates mul r ulong 2 x
@@ -445,7 +441,7 @@ fn cf_dispatch_op op ulong to void
   if eq op ulong 8
     for r ulong 4
       if eq get cf_rates r ulong 0
-        put cf_io_st 2 ulong 2
+        cf_fail
         ret
       end
     end
@@ -485,7 +481,7 @@ fn cf_dispatch_op op ulong to void
   if eq op ulong 13
     put cf_cfg 1 and get cf_cfg 1 ulong 63
     if ne and get cf_cfg 1 ulong 63 ulong 63
-      put cf_io_st 2 ulong 2
+      cf_fail
       ret
     end
     u = cf_node
@@ -647,24 +643,26 @@ fn cf_verify_wpl1 to ulong
   ret ulong 0
 end
 
-fn cf_perm4_is_4cyc p0 ulong p1 ulong p2 ulong p3 ulong to ulong
-  pk = or or p0 shl p1 ulong 2 or shl p2 ulong 4 shl p3 ulong 6
-  v = ulong 0
-  cnt = ulong 0
-  for step ulong 4
-    v = and shr pk mul v ulong 2 ulong 3
-    cnt = add cnt ulong 1
-    if eq v ulong 0
-      break
+fn cf_verify_wpl3 to ulong
+  idx = ulong 0
+  for a ulong 4
+    for b ulong 4
+      if ne b a
+        for c ulong 4
+          if and ne c a ne c b
+            d = sub ulong 6 add a add b c
+            off = mul idx ulong 4
+            put cf_p4_arr off a
+            put cf_p4_arr add off ulong 1 b
+            put cf_p4_arr add off ulong 2 c
+            put cf_p4_arr add off ulong 3 d
+            idx = add idx ulong 1
+          end
+        end
+      end
     end
   end
-  if eq cnt ulong 4
-    ret ulong 1
-  end
-  ret ulong 0
-end
-
-fn cf_build_h4_rows to void
+  ones4 = ulong 0
   for r ulong 24
     mask = ulong 0
     r4 = mul r ulong 4
@@ -674,15 +672,26 @@ fn cf_build_h4_rows to void
       q1 = get cf_p4_arr add c4 get cf_p4_arr add r4 ulong 1
       q2 = get cf_p4_arr add c4 get cf_p4_arr add r4 ulong 2
       q3 = get cf_p4_arr add c4 get cf_p4_arr add r4 ulong 3
-      if eq cf_perm4_is_4cyc q0 q1 q2 q3 ulong 1
+      pk = or or q0 shl q1 ulong 2 or shl q2 ulong 4 shl q3 ulong 6
+      v = ulong 0
+      cnt = ulong 0
+      for step ulong 4
+        v = and shr pk mul v ulong 2 ulong 3
+        cnt = add cnt ulong 1
+        if eq v ulong 0
+          break
+        end
+      end
+      if eq cnt ulong 4
         mask = or mask shl ulong 1 c
       end
     end
     put cf_h4_rows r mask
+    ones4 = add ones4 popcnt64 mask
   end
-end
-
-fn cf_h4_max_rect to ulong
+  if ne ones4 ulong 144
+    ret ulong 31
+  end
   r0 = get cf_h4_rows 0
   best = ulong 0
   for s ulong 64
@@ -705,43 +714,12 @@ fn cf_h4_max_rect to ulong
           rcnt = add rcnt ulong 1
         end
       end
-      area = mul rcnt sz
-      if gt area best
-        best = area
+      if gt mul rcnt sz best
+        best = mul rcnt sz
       end
     end
   end
-  ret best
-end
-
-fn cf_verify_wpl3 to ulong
-  idx = ulong 0
-  for a ulong 4
-    for b ulong 4
-      if ne b a
-        for c ulong 4
-          if and ne c a ne c b
-            d = sub ulong 6 add a add b c
-            off = mul idx ulong 4
-            put cf_p4_arr off a
-            put cf_p4_arr add off ulong 1 b
-            put cf_p4_arr add off ulong 2 c
-            put cf_p4_arr add off ulong 3 d
-            idx = add idx ulong 1
-          end
-        end
-      end
-    end
-  end
-  cf_build_h4_rows
-  ones4 = ulong 0
-  for r ulong 24
-    ones4 = add ones4 popcnt64 get cf_h4_rows r
-  end
-  if ne ones4 ulong 144
-    ret ulong 31
-  end
-  if ne cf_h4_max_rect ulong 6
+  if ne best ulong 6
     ret ulong 32
   end
   ret ulong 0
@@ -853,54 +831,6 @@ fn cl_verify_w1 to ulong
   ret ulong 0
 end
 
-fn cl_fifo_ok mask ulong ev ulong mode ulong to bool
-  need = ulong 0
-  if eq ev ulong 1
-    need = ulong 1
-  end
-  if eq ev ulong 2
-    need = ulong 2
-  end
-  if eq ev ulong 4
-    need = ulong 10
-  end
-  if eq ev ulong 5
-    need = ulong 16
-  end
-  if and eq mode ulong 1 eq ev ulong 0
-    need = or need ulong 8
-  end
-  if and eq mode ulong 2 eq ev ulong 3
-    need = or need ulong 1
-  end
-  if and eq mode ulong 3 eq ev ulong 0
-    need = or need ulong 32
-  end
-  ret eq and mask need need
-end
-
-fn cl_mb_ok mask ulong ev ulong match_ev ulong to bool
-  if and ge ev ulong 1 le ev ulong 4
-    if eq and mask shl ulong 1 sub ev ulong 1 ulong 0
-      ret false
-    end
-  end
-  if eq ev ulong 6
-    if eq and mask ulong 32 ulong 0
-      ret false
-    end
-    if eq and mask shl ulong 1 match_ev ulong 0
-      ret false
-    end
-  end
-  if eq ev ulong 7
-    if eq and mask ulong 64 ulong 0
-      ret false
-    end
-  end
-  ret true
-end
-
 fn cl_count_dp is_mb ulong arg ulong to ulong
   sz = ulong 64
   nev = ulong 6
@@ -918,13 +848,30 @@ fn cl_count_dp is_mb ulong arg ulong to ulong
       for e ulong nev bound 8
         b = shl ulong 1 e
         if eq and m b ulong 0
-          ok = false
+          need = ulong 0
           if ne is_mb ulong 0
-            ok = cl_mb_ok m e arg
+            if and ge e ulong 1 le e ulong 4
+              need = shl ulong 1 sub e ulong 1
+            end
+            if eq e ulong 6
+              need = or ulong 32 shl ulong 1 arg
+            end
+            if eq e ulong 7
+              need = ulong 64
+            end
           else
-            ok = cl_fifo_ok m e arg
+            need = sub ulong get t_cl_fk e ulong 48
+            if and eq arg ulong 1 eq e ulong 0
+              need = or need ulong 8
+            end
+            if and eq arg ulong 2 eq e ulong 3
+              need = or need ulong 1
+            end
+            if and eq arg ulong 3 eq e ulong 0
+              need = or need ulong 32
+            end
           end
-          if ok
+          if eq and m need need
             nm = or m b
             put cl_dp8 nm add get cl_dp8 nm v
           end
@@ -974,22 +921,10 @@ fn cf_dag_id_idx id ulong to ulong
   ret ulong 999
 end
 
-fn cf_find_sub ls ulong le_off ulong pat view uchar * to long
-  pn = len pat
-  cur = ls
-  while lt add cur pn le_off bound 2097152
-    if in_eq_at cur pat
-      ret long add cur pn
-    end
-    cur = add cur ulong 1
-  end
-  ret long -1
-end
-
 fn cf_find_num_field ls ulong le_off ulong pat view uchar * to long
   cur = ls
   while lt cur le_off bound 2097152
-    sp = cf_find_sub cur le_off pat
+    sp = buf_find_sub ulong 3 cur le_off pat
     if lt sp long 0
       ret long -999999
     end
@@ -1014,57 +949,6 @@ fn cf_find_num_field ls ulong le_off ulong pat view uchar * to long
   ret long -999999
 end
 
-fn cf_json_line_ok ls ulong le_off ulong to bool
-  p = ls
-  while lt p le_off bound 2097152
-    c = get g_in p
-    if and ne c uchar 32 and ne c uchar 9 ne c uchar 13
-      break
-    end
-    p = add p ulong 1
-  end
-  if ge p le_off
-    ret true
-  end
-  c0 = get g_in p
-  if and ne c0 uchar 123 ne c0 uchar 91
-    ret true
-  end
-  db = long 0
-  in_s = ulong 0
-  esc = ulong 0
-  while lt p le_off bound 2097152
-    ch = get g_in p
-    if ne in_s ulong 0
-      if ne esc ulong 0
-        esc = ulong 0
-      else
-        if eq ch uchar 92
-          esc = ulong 1
-        end
-        if eq ch uchar 34
-          in_s = ulong 0
-        end
-      end
-    else
-      if eq ch uchar 34
-        in_s = ulong 1
-      end
-      if or eq ch uchar 123 eq ch uchar 91
-        db = add db long 1
-      end
-      if or eq ch uchar 125 eq ch uchar 93
-        db = sub db long 1
-        if lt db long 0
-          ret false
-        end
-      end
-    end
-    p = add p ulong 1
-  end
-  ret and eq in_s ulong 0 eq db long 0
-end
-
 fn cf_analyze_line ls ulong le_off ulong to void
   rid = cf_find_num_field ls le_off t_kw_reqid
   hop = cf_find_num_field ls le_off t_kw_hop
@@ -1083,10 +967,10 @@ fn cf_analyze_line ls ulong le_off ulong to void
       end
     end
   end
-  if ge cf_find_sub ls le_off t_kw_rtry long 0
+  if ge buf_find_sub ulong 3 ls le_off t_kw_rtry long 0
     put g_ing_meta 6 or get g_ing_meta 6 ulong 1
   end
-  if ge cf_find_sub ls le_off t_kw_nidm long 0
+  if ge buf_find_sub ulong 3 ls le_off t_kw_nidm long 0
     put g_ing_meta 6 or get g_ing_meta 6 ulong 2
   end
   tlo = cf_find_num_field ls le_off t_kw_tlo
@@ -1115,10 +999,9 @@ fn cf_analyze_text off ulong n ulong to ulong
   put cf_dag_st 1 ulong 0
   put g_ing_meta 6 ulong 0
   put g_ing_meta 7 ulong 0
-  put cf_skew_res 0 long 0
-  put cf_skew_res 1 long 0
-  put cf_skew_res 2 long 0
-  put cf_skew_res 3 long 0
+  for j ulong 4
+    put cf_skew_res j long 0
+  end
   for j ulong 4096
     put cf_deps j ulong 0
   end
@@ -1132,7 +1015,7 @@ fn cf_analyze_text off ulong n ulong to ulong
       end
       le_off = add le_off ulong 1
     end
-    if not cf_json_line_ok ls le_off
+    if not json_ok ulong 3 ls le_off ulong 0
       put g_ing_meta 7 ulong 1
       ret RC_USAGE
     end
@@ -1155,20 +1038,8 @@ fn cf_analyze_text off ulong n ulong to ulong
 end
 
 fn cf_gen_demo_bin to void
-  note Emit a deterministic 20-opcode clock-free binary command stream into g_gen
   gen_reset
-  note op 1: reset(n=4, arm=0)
-  gen_put32_raw ulong 1
-  gen_put32_raw ulong 4
-  gen_put32_raw ulong 0
-  note op 9: exchange(a=10,b=20,c=25,d=18) -> skew [7, 10]
-  gen_put32_raw ulong 9
-  gen_put32_raw ulong 10
-  gen_put32_raw ulong 20
-  gen_put32_raw ulong 25
-  gen_put32_raw ulong 18
-  note op 5: closure
-  gen_put32_raw ulong 5
-  note op 0: halt
-  gen_put32_raw ulong 0
+  for i ulong 10
+    gen_put32_raw sub ulong get t_cf_demo i ulong 48
+  end
 end
