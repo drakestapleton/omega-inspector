@@ -1349,10 +1349,28 @@ fn lf_emit_blk f ulong bj ulong bid ulong to void
   end
 end
 
+fn lf_fn_uses_fuel f ulong to bool
+  b0 = ulong get ir_fb0 f
+  nb = ulong get ir_fnb f
+  if gt nb ulong 1
+    ret true
+  end
+  o0 = ulong get ir_bo0 b0
+  no = ulong get ir_bno b0
+  for oj ulong no bound 65536
+    op = ulong get ir_oop add o0 oj
+    if or eq op ulong 60 or eq op ulong 61 eq op ulong 64
+      ret true
+    end
+  end
+  ret false
+end
+
 fn lf_emit_fn f ulong to void
   np = ulong get ir_fnp f
   b0 = ulong get ir_fb0 f
   nb = ulong get ir_fnb f
+  uf = lf_fn_uses_fuel f
   po_c ulong 100
   po_c ulong 101
   po_c ulong 102
@@ -1494,11 +1512,15 @@ fn lf_emit_fn f ulong to void
   po_c ulong 32
   po_c ulong 124
   po_c ulong 32
-  po_c ulong 102
-  po_c ulong 117
-  po_c ulong 101
-  po_c ulong 108
-  po_c ulong 39
+  if uf
+    po_c ulong 102
+    po_c ulong 117
+    po_c ulong 101
+    po_c ulong 108
+    po_c ulong 39
+  else
+    po_c ulong 95
+  end
   po_c ulong 32
   po_c ulong 43
   po_c ulong 32
@@ -1901,6 +1923,33 @@ fn mt_const_alt ty ulong imm ulong to ulong
   ret sub imm ulong 1
 end
 
+fn mt_is_synth_const oi ulong to bool
+  vid = ulong get ir_odef0 oi
+  bid = ulong get ir_obid oi
+  o0 = ulong get ir_bo0 bid
+  no = ulong get ir_bno bid
+  oend = add o0 no
+  if lt add oi ulong 1 oend
+    nop = ulong get ir_oop add oi ulong 1
+    if or eq nop ulong 79 or eq nop ulong 81 or eq nop ulong 92 eq nop ulong 93
+      na = ulong get ir_ona add oi ulong 1
+      a0 = ulong get ir_oa0 add oi ulong 1
+      for s ulong na bound 16
+        if eq ulong get ir_opnd add a0 s vid
+          ret true
+        end
+      end
+    end
+  end
+  if gt oi o0
+    pop = ulong get ir_oop sub oi ulong 1
+    if eq pop ulong 81
+      ret true
+    end
+  end
+  ret false
+end
+
 fn mt_try_op f ulong bj ulong oi ulong mask ulong cnt ulong to ulong
   op = ulong get ir_oop oi
   ty = ulong get ir_oty oi
@@ -1935,7 +1984,7 @@ fn mt_try_op f ulong bj ulong oi ulong mask ulong cnt ulong to ulong
     end
   end
   if ne and mask MUT_CLASS_CONST ulong 0
-    if and eq op ulong 1 and ge ty ulong 2 le ty ulong 9
+    if and eq op ulong 1 and ge ty ulong 2 and le ty ulong 9 not mt_is_synth_const oi
       imoff = ulong get ir_oimoff oi
       imm = get ir_oimm oi
       alt = mt_const_alt ty imm
