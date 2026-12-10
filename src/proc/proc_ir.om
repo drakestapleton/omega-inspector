@@ -1,0 +1,2083 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/proc/proc_ir.om -- Canonical OSC1IR v1/v2 binary decoder, mechanical Lean 4 lifter, and Binary IR Mutant Collider.
+
+fn ir_rdec p ulong to ulong
+  i = p
+  v = ulong 0
+  while lt i len pt_ir_rows bound 32
+    c = ulong get pt_ir_rows i
+    if or lt c ulong 48 gt c ulong 57
+      break
+    end
+    v = add mul v ulong 10 sub c ulong 48
+    i = add i ulong 1
+  end
+  put r_pos 0 i
+  ret v
+end
+
+fn ir_init_rows to void
+  for i ulong 256
+    put r_ok i uchar 0
+    put r_tk i uchar 0
+    put r_imm i uchar 0
+    put r_fix i uchar 0
+    put r_var i uchar 0
+    put r_ty i uchar 0
+  end
+  p = ulong 0
+  n = len pt_ir_rows
+  while lt p n bound 256
+    op = ir_rdec p
+    p = add get r_pos 0 ulong 1
+    while and lt p n ne get pt_ir_rows p uchar 32 bound 32
+      p = add p ulong 1
+    end
+    p = add p ulong 1
+    tk = ir_rdec p
+    p = add get r_pos 0 ulong 1
+    im = ir_rdec p
+    p = add get r_pos 0 ulong 1
+    fx = ir_rdec p
+    p = add get r_pos 0 ulong 1
+    vr = ir_rdec p
+    p = add get r_pos 0 ulong 1
+    ty = ir_rdec p
+    p = add get r_pos 0 ulong 1
+    put r_ok op uchar 1
+    put r_tk op uchar tk
+    put r_imm op uchar im
+    put r_fix op uchar fx
+    put r_var op uchar vr
+    put r_ty op uchar ty
+  end
+end
+
+fn ir_ntok op ulong to ulong
+  if or eq get r_tk op uchar 0 eq op ulong 60
+    ret ulong 0
+  end
+  ret ulong 1
+end
+
+fn ir_ndef op ulong t ulong to ulong
+  d = ulong 0
+  if eq get r_tk op uchar 1
+    d = ulong 1
+  end
+  c = ulong get r_ty op
+  if and ne t ulong 0 or eq c ulong 1 eq c ulong 2
+    d = add d ulong 1
+  end
+  ret d
+end
+
+fn ir_scalar_bytes t ulong to ulong
+  if or eq t ulong 1 or eq t ulong 2 or eq t ulong 6 or eq t ulong 18 eq t ulong 19
+    ret ulong 1
+  end
+  if or eq t ulong 3 or eq t ulong 7 or eq t ulong 16 eq t ulong 17
+    ret ulong 2
+  end
+  if or eq t ulong 4 or eq t ulong 8 eq t ulong 13
+    ret ulong 4
+  end
+  if or eq t ulong 5 or eq t ulong 9 eq t ulong 14
+    ret ulong 8
+  end
+  ret ulong 0
+end
+
+fn ir_type_bytes t ulong to ulong
+  if lt t ulong 32
+    ret ir_scalar_bytes t
+  end
+  k = sub t ulong 32
+  if ge k get ir_m 3
+    ret ulong 0
+  end
+  ret get ir_tsize k
+end
+
+fn ir_need k ulong to long
+  pos = get ir_m 0
+  tot = get ir_m 1
+  if gt add pos k tot
+    ret long -1
+  end
+  put ir_m 0 add pos k
+  ret long pos
+end
+
+fn ir_rd_u8 to long
+  p = ir_need ulong 1
+  if lt p long 0
+    ret long -1
+  end
+  ret long get p_in ulong p
+end
+
+fn ir_rd_u32 to long
+  p = ir_need ulong 4
+  if lt p long 0
+    ret long -1
+  end
+  ret long p_get32 BID_IN ulong p
+end
+
+fn ir_rd_u64 to ulong
+  p = ir_need ulong 8
+  if lt p long 0
+    put ir_m 15 ulong 1
+    ret ulong 0
+  end
+  ret p_get64 BID_IN ulong p
+end
+
+fn ir_parse_header to bool
+  if lt get ir_m 1 ulong 24
+    ret false
+  end
+  for i ulong 6
+    if ne get p_in i get pt_oir_magic i
+      ret false
+    end
+  end
+  if ne get p_in 6 uchar 0
+    ret false
+  end
+  ver = ulong get p_in 7
+  if and ne ver ulong 9 ne ver ulong 10
+    ret false
+  end
+  put ir_m 2 ver
+  for i ulong 14
+    if eq ver ulong 9
+      if ne get p_in add ulong 8 i get pt_oir_tag1 i
+        ret false
+      end
+    else
+      if ne get p_in add ulong 8 i get pt_oir_tag2 i
+        ret false
+      end
+    end
+  end
+  if or ne get p_in 22 uchar 0 ne get p_in 23 uchar 0
+    ret false
+  end
+  put ir_m 0 ulong 24
+  ret true
+end
+
+fn ir_parse_one_type k ulong to bool
+  kd = ir_rd_u8
+  if or lt kd long 1 gt kd long 6
+    ret false
+  end
+  put ir_tkind k uchar kd
+  put ir_telem k uint 0
+  put ir_tcnt k uint 0
+  put ir_tsize k ulong 0
+  if or eq kd long 1 eq kd long 2
+    el = ir_rd_u32
+    cn = ir_rd_u32
+    if or lt el long 0 lt cn long 0
+      ret false
+    end
+    put ir_telem k uint el
+    put ir_tcnt k uint cn
+    put ir_tsize k mul ulong cn ir_type_bytes ulong el
+    ret true
+  end
+  if eq kd long 3
+    sz = ir_rd_u32
+    nf = ir_rd_u32
+    if or lt sz long 0 lt nf long 0
+      ret false
+    end
+    for j ulong ulong nf bound 256
+      if lt ir_need ulong 9 long 0
+        ret false
+      end
+    end
+    put ir_tsize k ulong sz
+    ret true
+  end
+  if or eq kd long 4 eq kd long 5
+    el = ir_rd_u32
+    if or lt el long 0 lt ir_need ulong 2 long 0
+      ret false
+    end
+    put ir_telem k uint el
+    ret true
+  end
+  if lt ir_need ulong 11 long 0
+    ret false
+  end
+  ret true
+end
+
+fn ir_parse_types to bool
+  nt = ir_rd_u32
+  if or lt nt long 0 gt ulong nt IR_MAX_TYPES
+    ret false
+  end
+  put ir_m 3 ulong nt
+  for k ulong ulong nt bound 4096
+    if not ir_parse_one_type k
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ir_parse_globs to bool
+  ng = ir_rd_u32
+  if or lt ng long 0 gt ulong ng IR_MAX_GLOBS
+    ret false
+  end
+  put ir_m 4 ulong ng
+  for g ulong ulong ng bound 4096
+    ty = ir_rd_u32
+    cl = ir_rd_u8
+    if or lt ty long 0 or lt cl long 0 gt cl long 2
+      ret false
+    end
+    put ir_gtype g uint ty
+    put ir_gcls g uchar cl
+    gl = ulong 0
+    if ge ulong ty ulong 32
+      tk = sub ulong ty ulong 32
+      if and lt tk get ir_m 3 eq get ir_tkind tk uchar 2
+        gl = ulong get ir_tcnt tk
+      end
+    end
+    put ir_glen g gl
+    if eq cl long 1
+      bsz = ir_type_bytes ulong ty
+      if lt ir_need bsz long 0
+        ret false
+      end
+    end
+  end
+  ret true
+end
+
+fn ir_parse_op bid ulong next_vid ulong to long
+  oi = get ir_m 7
+  if ge oi IR_MAX_OPS
+    ret long -1
+  end
+  put ir_ooff oi uint get ir_m 0
+  op = ir_rd_u8
+  if or lt op long 0 eq get r_ok ulong op uchar 0
+    ret long -1
+  end
+  put ir_oop oi uchar op
+  ty = ir_rd_u32
+  if lt ty long 0
+    ret long -1
+  end
+  put ir_oty oi uint ty
+  put ir_oimoff oi uint 0
+  put ir_oimm oi ulong 0
+  if ne get r_imm ulong op uchar 0
+    put ir_oimoff oi uint get ir_m 0
+    put ir_m 15 ulong 0
+    put ir_oimm oi ir_rd_u64
+    if ne get ir_m 15 ulong 0
+      ret long -1
+    end
+  end
+  nv = ulong 0
+  if ne get r_var ulong op uchar 0
+    nvr = ir_rd_u32
+    if lt nvr long 0
+      ret long -1
+    end
+    nv = ulong nvr
+  end
+  nargs = add add ir_ntok ulong op ulong get r_fix ulong op nv
+  a0 = get ir_m 9
+  if gt add a0 nargs IR_MAX_OPNDS
+    ret long -1
+  end
+  put ir_oa0 oi uint a0
+  put ir_ona oi uint nargs
+  put ir_oaoff oi uint get ir_m 0
+  for s ulong nargs bound 256
+    ov = ir_rd_u32
+    if lt ov long 0
+      ret long -1
+    end
+    put ir_opnd add a0 s uint ov
+  end
+  nd = ir_ndef ulong op ulong ty
+  put ir_odef0 oi uint next_vid
+  put ir_ondef oi uchar nd
+  put ir_obid oi uint bid
+  put ir_m 7 add oi ulong 1
+  put ir_m 9 add a0 nargs
+  ret long add next_vid nd
+end
+
+fn ir_parse_blk bid ulong next_vid ulong to long
+  nbp = ir_rd_u32
+  if or lt nbp long 0 gt add get ir_m 8 ulong nbp IR_MAX_BPARAMS
+    ret long -1
+  end
+  bp0 = get ir_m 8
+  put ir_bp0 bid uint bp0
+  put ir_bnp bid uint nbp
+  put ir_bv0 bid uint next_vid
+  cur_v = next_vid
+  for pj ulong ulong nbp bound 64
+    bpt = ir_rd_u32
+    if lt bpt long 0
+      ret long -1
+    end
+    put ir_bpt add bp0 pj uint bpt
+    cur_v = add cur_v ulong 1
+  end
+  put ir_m 8 add bp0 ulong nbp
+  no = ir_rd_u32
+  if lt no long 1
+    ret long -1
+  end
+  put ir_bo0 bid uint get ir_m 7
+  put ir_bno bid uint no
+  for oj ulong ulong no bound 65536
+    nv = ir_parse_op bid cur_v
+    if lt nv long 0
+      ret long -1
+    end
+    cur_v = ulong nv
+  end
+  ret long cur_v
+end
+
+fn ir_parse_fn f ulong to bool
+  kd = ir_rd_u8
+  fl = ir_rd_u8
+  if or lt kd long 0 or gt kd long 2 lt fl long 0
+    ret false
+  end
+  np = ir_rd_u32
+  if or lt np long 0 gt ulong np ulong 64
+    ret false
+  end
+  fp0 = get ir_m 10
+  if gt add fp0 ulong np IR_MAX_FPARAMS
+    ret false
+  end
+  for j ulong ulong np bound 64
+    pt = ir_rd_u32
+    if lt pt long 0
+      ret false
+    end
+    put ir_fpt add fp0 j uint pt
+  end
+  put ir_m 10 add fp0 ulong np
+  rs = ir_rd_u32
+  if lt rs long 0
+    ret false
+  end
+  if eq kd long 1
+    if lt ir_need ulong 13 long 0
+      ret false
+    end
+  end
+  if eq get ir_m 2 ulong 10
+    if lt ir_need ulong 28 long 0
+      ret false
+    end
+  end
+  nb = ir_rd_u32
+  if or lt nb long 1 gt add get ir_m 6 ulong nb IR_MAX_BLKS
+    ret false
+  end
+  b0 = get ir_m 6
+  put ir_fkind f uchar kd
+  put ir_fflags f uchar fl
+  put ir_fnp f uint np
+  put ir_fp0 f uint fp0
+  put ir_fres f uint rs
+  put ir_fb0 f uint b0
+  put ir_fnb f uint nb
+  put ir_m 6 add b0 ulong nb
+  cur_v = add ulong np ulong 1
+  for bj ulong ulong nb bound 8192
+    nv = ir_parse_blk add b0 bj cur_v
+    if lt nv long 0
+      ret false
+    end
+    cur_v = ulong nv
+  end
+  ret true
+end
+
+fn ir_parse_module to bool
+  ir_init_rows
+  for i ulong 16
+    put ir_m i ulong 0
+  end
+  n = get p_in_len 0
+  put ir_m 1 n
+  if not ir_parse_header
+    ret false
+  end
+  if not ir_parse_types
+    ret false
+  end
+  if not ir_parse_globs
+    ret false
+  end
+  nf = ir_rd_u32
+  if or lt nf long 0 gt ulong nf IR_MAX_FNS
+    ret false
+  end
+  put ir_m 5 ulong nf
+  for f ulong ulong nf bound 512
+    if not ir_parse_fn f
+      ret false
+    end
+  end
+  if ne get ir_m 0 n
+    ret false
+  end
+  p_sha_bid BID_IN ulong 0 n
+  p_copy32 BID_IRSHA ulong 0 BID_SHDIG ulong 0
+  ret true
+end
+
+fn ir_cmd_canon to ulong
+  if lt p_argc ulong 3
+    ret PR_ERR_USAGE
+  end
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  n = p_read_file BID_PATH get p_path_len 0
+  if lt n long 0
+    ret PR_ERR_IO
+  end
+  if not ir_parse_module
+    ret PR_ERR_IR
+  end
+  po_reset
+  po_str pt_canon_1
+  po_hex_bid BID_IRSHA ulong 0 ulong 32
+  po_str pt_canon_2
+  po_num get ir_m 2
+  po_str pt_canon_3
+  po_num get ir_m 3
+  po_str pt_canon_4
+  po_num get ir_m 4
+  po_str pt_canon_5
+  po_num get ir_m 5
+  po_str pt_canon_6
+  po_num get ir_m 6
+  po_str pt_canon_7
+  po_num get ir_m 7
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+note ---- Mechanical OSC1IR -> Lean 4.36.0 Lifter ----
+
+fn lf_env_ref vid ulong to void
+  po_c ulong 40
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_c ulong 32
+  po_num vid
+  po_c ulong 41
+end
+
+fn lf_emit_indent to void
+  for i ulong 6
+    po_c ulong 32
+  end
+end
+
+fn lf_emit_envset_head vid ulong to void
+  lf_emit_indent
+  po_c ulong 108
+  po_c ulong 101
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 61
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_c ulong 83
+  po_c ulong 101
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_c ulong 32
+  po_num vid
+  po_c ulong 32
+end
+
+fn lf_emit_u64_lit v ulong to void
+  po_c ulong 40
+  po_c ulong 85
+  po_c ulong 73
+  po_c ulong 110
+  po_c ulong 116
+  po_c ulong 54
+  po_c ulong 52
+  po_c ulong 46
+  po_c ulong 111
+  po_c ulong 102
+  po_c ulong 78
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 32
+  po_num v
+  po_c ulong 41
+end
+
+fn lf_emit_binop op ulong a ulong b ulong to void
+  if eq op ulong 13
+    po_c ulong 40
+    po_c ulong 117
+    po_c ulong 100
+    po_c ulong 105
+    po_c ulong 118
+    po_c ulong 32
+    lf_env_ref a
+    po_c ulong 32
+    lf_env_ref b
+    po_c ulong 41
+    ret
+  end
+  if eq op ulong 14
+    po_c ulong 40
+    po_c ulong 117
+    po_c ulong 114
+    po_c ulong 101
+    po_c ulong 109
+    po_c ulong 32
+    lf_env_ref a
+    po_c ulong 32
+    lf_env_ref b
+    po_c ulong 41
+    ret
+  end
+  if eq op ulong 24
+    po_c ulong 40
+    po_c ulong 117
+    po_c ulong 109
+    po_c ulong 105
+    po_c ulong 110
+    po_c ulong 32
+    lf_env_ref a
+    po_c ulong 32
+    lf_env_ref b
+    po_c ulong 41
+    ret
+  end
+  if eq op ulong 25
+    po_c ulong 40
+    po_c ulong 117
+    po_c ulong 109
+    po_c ulong 97
+    po_c ulong 120
+    po_c ulong 32
+    lf_env_ref a
+    po_c ulong 32
+    lf_env_ref b
+    po_c ulong 41
+    ret
+  end
+  is_cmp = and ge op ulong 30 le op ulong 35
+  if is_cmp
+    po_c ulong 40
+    po_c ulong 98
+    po_c ulong 50
+    po_c ulong 117
+    po_c ulong 32
+  end
+  po_c ulong 40
+  lf_env_ref a
+  po_c ulong 32
+  if eq op ulong 10
+    po_c ulong 43
+  end
+  if eq op ulong 11
+    po_c ulong 45
+  end
+  if eq op ulong 12
+    po_c ulong 42
+  end
+  if eq op ulong 16
+    po_c ulong 38
+    po_c ulong 38
+    po_c ulong 38
+  end
+  if eq op ulong 17
+    po_c ulong 124
+    po_c ulong 124
+    po_c ulong 124
+  end
+  if eq op ulong 18
+    po_c ulong 94
+    po_c ulong 94
+    po_c ulong 94
+  end
+  if eq op ulong 20
+    po_c ulong 60
+    po_c ulong 60
+    po_c ulong 60
+  end
+  if eq op ulong 21
+    po_c ulong 62
+    po_c ulong 62
+    po_c ulong 62
+  end
+  if eq op ulong 30
+    po_c ulong 61
+    po_c ulong 61
+  end
+  if eq op ulong 31
+    po_c ulong 33
+    po_c ulong 61
+  end
+  if eq op ulong 32
+    po_c ulong 60
+  end
+  if eq op ulong 33
+    po_c ulong 60
+    po_c ulong 61
+  end
+  if eq op ulong 34
+    po_c ulong 62
+  end
+  if eq op ulong 35
+    po_c ulong 62
+    po_c ulong 61
+  end
+  po_c ulong 32
+  lf_env_ref b
+  po_c ulong 41
+  if is_cmp
+    po_c ulong 41
+  end
+end
+
+fn lf_emit_pure_op oi ulong vid ulong to void
+  op = ulong get ir_oop oi
+  ty = ulong get ir_oty oi
+  a0 = ulong get ir_oa0 oi
+  lf_emit_envset_head vid
+  if eq op ulong 1
+    lf_emit_u64_lit get ir_oimm oi
+    po_nl
+    ret
+  end
+  if eq op ulong 2
+    po_c ulong 40
+    po_c ulong 105
+    po_c ulong 102
+    po_c ulong 32
+    po_c ulong 117
+    po_c ulong 50
+    po_c ulong 98
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd a0
+    po_c ulong 32
+    po_c ulong 116
+    po_c ulong 104
+    po_c ulong 101
+    po_c ulong 110
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 1
+    po_c ulong 32
+    po_c ulong 101
+    po_c ulong 108
+    po_c ulong 115
+    po_c ulong 101
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 2
+    po_c ulong 41
+    po_nl
+    ret
+  end
+  if eq op ulong 52
+    lf_emit_u64_lit get ir_oimm oi
+    po_nl
+    ret
+  end
+  if eq op ulong 53
+    po_c ulong 40
+    po_c ulong 85
+    po_c ulong 73
+    po_c ulong 110
+    po_c ulong 116
+    po_c ulong 54
+    po_c ulong 52
+    po_c ulong 46
+    po_c ulong 111
+    po_c ulong 102
+    po_c ulong 78
+    po_c ulong 97
+    po_c ulong 116
+    po_c ulong 32
+    po_c ulong 40
+    po_c ulong 103
+    po_c ulong 108
+    po_c ulong 111
+    po_c ulong 98
+    po_c ulong 76
+    po_c ulong 101
+    po_c ulong 110
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd a0
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 111
+    po_c ulong 78
+    po_c ulong 97
+    po_c ulong 116
+    po_c ulong 41
+    po_c ulong 41
+    po_nl
+    ret
+  end
+  if eq op ulong 15
+    po_c ulong 40
+    po_c ulong 48
+    po_c ulong 32
+    po_c ulong 45
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd a0
+    po_c ulong 41
+    po_nl
+    ret
+  end
+  if eq op ulong 19
+    if eq ty ulong 1
+      po_c ulong 40
+      po_c ulong 105
+      po_c ulong 102
+      po_c ulong 32
+      lf_env_ref ulong get ir_opnd a0
+      po_c ulong 32
+      po_c ulong 61
+      po_c ulong 32
+      po_c ulong 48
+      po_c ulong 32
+      po_c ulong 116
+      po_c ulong 104
+      po_c ulong 101
+      po_c ulong 110
+      po_c ulong 32
+      po_c ulong 49
+      po_c ulong 32
+      po_c ulong 101
+      po_c ulong 108
+      po_c ulong 115
+      po_c ulong 101
+      po_c ulong 32
+      po_c ulong 48
+      po_c ulong 41
+    else
+      po_c ulong 40
+      po_c ulong 126
+      po_c ulong 126
+      po_c ulong 126
+      lf_env_ref ulong get ir_opnd a0
+      po_c ulong 41
+    end
+    po_nl
+    ret
+  end
+  if or eq op ulong 36 eq op ulong 37
+    if eq ty ulong 2
+      po_c ulong 40
+      lf_env_ref ulong get ir_opnd a0
+      po_c ulong 32
+      po_c ulong 38
+      po_c ulong 38
+      po_c ulong 38
+      po_c ulong 32
+      po_c ulong 50
+      po_c ulong 53
+      po_c ulong 53
+      po_c ulong 41
+    else
+      lf_env_ref ulong get ir_opnd a0
+    end
+    po_nl
+    ret
+  end
+  if or and ge op ulong 10 le op ulong 25 and ge op ulong 30 le op ulong 35
+    lf_emit_binop op ulong get ir_opnd a0 ulong get ir_opnd add a0 ulong 1
+    po_nl
+    ret
+  end
+  lf_emit_u64_lit ulong 0
+  po_nl
+end
+
+fn lf_emit_trap_guard code ulong to void
+  po_c ulong 32
+  po_c ulong 116
+  po_c ulong 104
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 32
+  po_c ulong 40
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 46
+  po_c ulong 116
+  po_c ulong 114
+  po_c ulong 97
+  po_c ulong 112
+  po_c ulong 32
+  po_num code
+  po_c ulong 44
+  po_c ulong 32
+  po_c ulong 48
+  po_c ulong 41
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 115
+  po_c ulong 101
+  po_nl
+end
+
+fn lf_emit_mem_or_chk oi ulong to void
+  op = ulong get ir_oop oi
+  ty = ulong get ir_oty oi
+  a0 = ulong get ir_oa0 oi
+  na = ulong get ir_ona oi
+  d0 = ulong get ir_odef0 oi
+  if eq op ulong 42
+    lf_emit_envset_head d0
+    po_c ulong 40
+    po_c ulong 115
+    po_c ulong 116
+    po_c ulong 46
+    po_c ulong 108
+    po_c ulong 111
+    po_c ulong 97
+    po_c ulong 100
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 1
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 111
+    po_c ulong 78
+    po_c ulong 97
+    po_c ulong 116
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 2
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 111
+    po_c ulong 78
+    po_c ulong 97
+    po_c ulong 116
+    po_c ulong 41
+    po_nl
+    ret
+  end
+  if eq op ulong 43
+    lf_emit_indent
+    po_c ulong 108
+    po_c ulong 101
+    po_c ulong 116
+    po_c ulong 32
+    po_c ulong 115
+    po_c ulong 116
+    po_c ulong 32
+    po_c ulong 58
+    po_c ulong 61
+    po_c ulong 32
+    po_c ulong 115
+    po_c ulong 116
+    po_c ulong 46
+    po_c ulong 115
+    po_c ulong 116
+    po_c ulong 111
+    po_c ulong 114
+    po_c ulong 101
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 1
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 111
+    po_c ulong 78
+    po_c ulong 97
+    po_c ulong 116
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 2
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 111
+    po_c ulong 78
+    po_c ulong 97
+    po_c ulong 116
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 3
+    po_nl
+    ret
+  end
+  if eq op ulong 64
+    callee = ulong get ir_opnd add a0 ulong 1
+    lf_emit_indent
+    po_c ulong 108
+    po_c ulong 101
+    po_c ulong 116
+    po_c ulong 32
+    po_c ulong 40
+    po_c ulong 115
+    po_c ulong 116
+    po_c ulong 44
+    po_c ulong 32
+    if eq ty ulong 0
+      po_c ulong 95
+    end
+    po_c ulong 99
+    po_c ulong 114
+    po_c ulong 41
+    po_c ulong 32
+    po_c ulong 58
+    po_c ulong 61
+    po_c ulong 32
+    po_c ulong 102
+    po_c ulong 110
+    po_c ulong 95
+    po_num callee
+    po_c ulong 32
+    po_c ulong 102
+    po_c ulong 117
+    po_c ulong 101
+    po_c ulong 108
+    po_c ulong 39
+    po_c ulong 32
+    po_c ulong 115
+    po_c ulong 116
+    for j ulong sub na ulong 2 bound 64
+      po_c ulong 32
+      lf_env_ref ulong get ir_opnd add a0 add j ulong 2
+    end
+    po_nl
+    lf_emit_indent
+    po_c ulong 105
+    po_c ulong 102
+    po_c ulong 32
+    po_c ulong 115
+    po_c ulong 116
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 114
+    po_c ulong 97
+    po_c ulong 112
+    po_c ulong 112
+    po_c ulong 101
+    po_c ulong 100
+    po_c ulong 32
+    po_c ulong 33
+    po_c ulong 61
+    po_c ulong 32
+    po_c ulong 48
+    po_c ulong 32
+    po_c ulong 116
+    po_c ulong 104
+    po_c ulong 101
+    po_c ulong 110
+    po_c ulong 32
+    po_c ulong 40
+    po_c ulong 115
+    po_c ulong 116
+    po_c ulong 44
+    po_c ulong 32
+    po_c ulong 48
+    po_c ulong 41
+    po_c ulong 32
+    po_c ulong 101
+    po_c ulong 108
+    po_c ulong 115
+    po_c ulong 101
+    po_nl
+    if ne ty ulong 0
+      lf_emit_envset_head add d0 ulong 1
+      po_c ulong 99
+      po_c ulong 114
+      po_nl
+    end
+    ret
+  end
+  if eq op ulong 74
+    lf_emit_indent
+    po_c ulong 105
+    po_c ulong 102
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 1
+    po_c ulong 32
+    po_c ulong 61
+    po_c ulong 32
+    po_c ulong 48
+    lf_emit_trap_guard ulong 2
+    ret
+  end
+  if eq op ulong 79
+    lf_emit_indent
+    po_c ulong 105
+    po_c ulong 102
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 2
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 111
+    po_c ulong 78
+    po_c ulong 97
+    po_c ulong 116
+    po_c ulong 32
+    po_c ulong 43
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 3
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 111
+    po_c ulong 78
+    po_c ulong 97
+    po_c ulong 116
+    po_c ulong 32
+    po_c ulong 62
+    po_c ulong 32
+    po_c ulong 103
+    po_c ulong 108
+    po_c ulong 111
+    po_c ulong 98
+    po_c ulong 76
+    po_c ulong 101
+    po_c ulong 110
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 1
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 111
+    po_c ulong 78
+    po_c ulong 97
+    po_c ulong 116
+    po_c ulong 32
+    po_c ulong 226
+    po_c ulong 136
+    po_c ulong 168
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 3
+    po_c ulong 32
+    po_c ulong 61
+    po_c ulong 32
+    po_c ulong 48
+    lf_emit_trap_guard ulong 3
+    ret
+  end
+  if eq op ulong 81
+    lf_emit_indent
+    po_c ulong 105
+    po_c ulong 102
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 1
+    po_c ulong 32
+    po_c ulong 62
+    po_c ulong 61
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 2
+    lf_emit_trap_guard ulong 4
+    ret
+  end
+  if eq op ulong 82
+    lf_emit_indent
+    po_c ulong 105
+    po_c ulong 102
+    po_c ulong 32
+    po_c ulong 33
+    po_c ulong 117
+    po_c ulong 50
+    po_c ulong 98
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 1
+    lf_emit_trap_guard get ir_oimm oi
+    ret
+  end
+  cty = ulong get r_ty op
+  if and eq get r_tk op uchar 1 and ne ty ulong 0 or eq cty ulong 1 eq cty ulong 2
+    lf_emit_envset_head add d0 ulong 1
+    lf_emit_u64_lit ulong 0
+    po_nl
+  end
+end
+
+fn lf_emit_br f ulong oi ulong to void
+  a0 = ulong get ir_oa0 oi
+  tb = ulong get ir_opnd a0
+  tbid = add ulong get ir_fb0 f tb
+  nbp = ulong get ir_bnp tbid
+  bv0 = ulong get ir_bv0 tbid
+  if gt nbp ulong 1
+    cnt = sub nbp ulong 1
+    for j ulong cnt bound 64
+      lf_emit_indent
+      po_c ulong 108
+      po_c ulong 101
+      po_c ulong 116
+      po_c ulong 32
+      po_c ulong 98
+      po_c ulong 112
+      po_c ulong 95
+      po_num j
+      po_c ulong 32
+      po_c ulong 58
+      po_c ulong 61
+      po_c ulong 32
+      lf_env_ref ulong get ir_opnd add a0 add j ulong 2
+      po_nl
+    end
+    for j ulong cnt bound 64
+      lf_emit_envset_head add bv0 add j ulong 1
+      po_c ulong 98
+      po_c ulong 112
+      po_c ulong 95
+      po_num j
+      po_nl
+    end
+  end
+  lf_emit_indent
+  po_c ulong 102
+  po_c ulong 110
+  po_c ulong 95
+  po_num f
+  po_c ulong 95
+  po_c ulong 101
+  po_c ulong 120
+  po_c ulong 101
+  po_c ulong 99
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 117
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 39
+  po_c ulong 32
+  po_num tb
+  po_c ulong 32
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_nl
+end
+
+fn lf_emit_cbr f ulong oi ulong to void
+  a0 = ulong get ir_oa0 oi
+  cv = ulong get ir_opnd add a0 ulong 1
+  bt = ulong get ir_opnd add a0 ulong 2
+  bf = ulong get ir_opnd add a0 ulong 3
+  lf_emit_indent
+  po_c ulong 105
+  po_c ulong 102
+  po_c ulong 32
+  po_c ulong 117
+  po_c ulong 50
+  po_c ulong 98
+  po_c ulong 32
+  lf_env_ref cv
+  po_c ulong 32
+  po_c ulong 116
+  po_c ulong 104
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 110
+  po_c ulong 95
+  po_num f
+  po_c ulong 95
+  po_c ulong 101
+  po_c ulong 120
+  po_c ulong 101
+  po_c ulong 99
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 117
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 39
+  po_c ulong 32
+  po_num bt
+  po_c ulong 32
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 115
+  po_c ulong 101
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 110
+  po_c ulong 95
+  po_num f
+  po_c ulong 95
+  po_c ulong 101
+  po_c ulong 120
+  po_c ulong 101
+  po_c ulong 99
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 117
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 39
+  po_c ulong 32
+  po_num bf
+  po_c ulong 32
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_nl
+end
+
+fn lf_emit_term f ulong oi ulong to void
+  op = ulong get ir_oop oi
+  a0 = ulong get ir_oa0 oi
+  if eq op ulong 60
+    lf_emit_br f oi
+    ret
+  end
+  if eq op ulong 61
+    lf_emit_cbr f oi
+    ret
+  end
+  if or eq op ulong 63 eq op ulong 66
+    lf_emit_indent
+    po_c ulong 40
+    po_c ulong 115
+    po_c ulong 116
+    po_c ulong 44
+    po_c ulong 32
+    lf_env_ref ulong get ir_opnd add a0 ulong 1
+    po_c ulong 41
+    po_nl
+    ret
+  end
+  if eq op ulong 65
+    lf_emit_indent
+    po_c ulong 40
+    po_c ulong 115
+    po_c ulong 116
+    po_c ulong 46
+    po_c ulong 116
+    po_c ulong 114
+    po_c ulong 97
+    po_c ulong 112
+    po_c ulong 32
+    po_num get ir_oimm oi
+    po_c ulong 44
+    po_c ulong 32
+    po_c ulong 48
+    po_c ulong 41
+    po_nl
+    ret
+  end
+  lf_emit_indent
+  po_c ulong 40
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 44
+  po_c ulong 32
+  po_c ulong 48
+  po_c ulong 41
+  po_nl
+end
+
+fn lf_emit_blk f ulong bj ulong bid ulong to void
+  o0 = ulong get ir_bo0 bid
+  no = ulong get ir_bno bid
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 124
+  po_c ulong 32
+  po_num bj
+  po_c ulong 32
+  po_c ulong 61
+  po_c ulong 62
+  po_nl
+  for oj ulong no bound 65536
+    oi = add o0 oj
+    op = ulong get ir_oop oi
+    tk = ulong get r_tk op
+    if eq tk ulong 3
+      lf_emit_term f oi
+    else
+      if eq tk ulong 0
+        if ne get ir_ondef oi uchar 0
+          lf_emit_pure_op oi ulong get ir_odef0 oi
+        end
+      else
+        lf_emit_mem_or_chk oi
+      end
+    end
+  end
+end
+
+fn lf_emit_fn f ulong to void
+  np = ulong get ir_fnp f
+  b0 = ulong get ir_fb0 f
+  nb = ulong get ir_fnb f
+  po_c ulong 100
+  po_c ulong 101
+  po_c ulong 102
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 110
+  po_c ulong 95
+  po_num f
+  po_c ulong 95
+  po_c ulong 101
+  po_c ulong 120
+  po_c ulong 101
+  po_c ulong 99
+  po_c ulong 32
+  po_c ulong 40
+  po_c ulong 102
+  po_c ulong 117
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 32
+  po_c ulong 78
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 41
+  po_c ulong 32
+  po_c ulong 40
+  po_c ulong 98
+  po_c ulong 108
+  po_c ulong 107
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 32
+  po_c ulong 78
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 41
+  po_c ulong 32
+  po_c ulong 40
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 32
+  po_c ulong 83
+  po_c ulong 116
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 101
+  po_c ulong 41
+  po_c ulong 32
+  po_c ulong 40
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 32
+  po_c ulong 78
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 45
+  po_c ulong 62
+  po_c ulong 32
+  po_c ulong 85
+  po_c ulong 73
+  po_c ulong 110
+  po_c ulong 116
+  po_c ulong 54
+  po_c ulong 52
+  po_c ulong 41
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 32
+  po_c ulong 83
+  po_c ulong 116
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 101
+  po_c ulong 32
+  po_c ulong 195
+  po_c ulong 151
+  po_c ulong 32
+  po_c ulong 85
+  po_c ulong 73
+  po_c ulong 110
+  po_c ulong 116
+  po_c ulong 54
+  po_c ulong 52
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 61
+  po_nl
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 109
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 99
+  po_c ulong 104
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 117
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 32
+  po_c ulong 119
+  po_c ulong 105
+  po_c ulong 116
+  po_c ulong 104
+  po_nl
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 124
+  po_c ulong 32
+  po_c ulong 48
+  po_c ulong 32
+  po_c ulong 61
+  po_c ulong 62
+  po_c ulong 32
+  po_c ulong 40
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 46
+  po_c ulong 116
+  po_c ulong 114
+  po_c ulong 97
+  po_c ulong 112
+  po_c ulong 32
+  po_c ulong 52
+  po_c ulong 44
+  po_c ulong 32
+  po_c ulong 48
+  po_c ulong 41
+  po_nl
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 124
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 117
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 39
+  po_c ulong 32
+  po_c ulong 43
+  po_c ulong 32
+  po_c ulong 49
+  po_c ulong 32
+  po_c ulong 61
+  po_c ulong 62
+  po_nl
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 109
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 99
+  po_c ulong 104
+  po_c ulong 32
+  po_c ulong 98
+  po_c ulong 108
+  po_c ulong 107
+  po_c ulong 32
+  po_c ulong 119
+  po_c ulong 105
+  po_c ulong 116
+  po_c ulong 104
+  po_nl
+  for bj ulong nb bound 8192
+    lf_emit_blk f bj add b0 bj
+  end
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 124
+  po_c ulong 32
+  po_c ulong 95
+  po_c ulong 32
+  po_c ulong 61
+  po_c ulong 62
+  po_c ulong 32
+  po_c ulong 40
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 46
+  po_c ulong 116
+  po_c ulong 114
+  po_c ulong 97
+  po_c ulong 112
+  po_c ulong 32
+  po_c ulong 57
+  po_c ulong 44
+  po_c ulong 32
+  po_c ulong 48
+  po_c ulong 41
+  po_nl
+  po_nl
+  po_c ulong 100
+  po_c ulong 101
+  po_c ulong 102
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 110
+  po_c ulong 95
+  po_num f
+  po_c ulong 32
+  po_c ulong 40
+  po_c ulong 102
+  po_c ulong 117
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 32
+  po_c ulong 78
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 41
+  po_c ulong 32
+  po_c ulong 40
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 32
+  po_c ulong 83
+  po_c ulong 116
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 101
+  po_c ulong 41
+  for j ulong np bound 64
+    po_c ulong 32
+    po_c ulong 40
+    po_c ulong 112
+    po_num add j ulong 1
+    po_c ulong 32
+    po_c ulong 58
+    po_c ulong 32
+    po_c ulong 85
+    po_c ulong 73
+    po_c ulong 110
+    po_c ulong 116
+    po_c ulong 54
+    po_c ulong 52
+    po_c ulong 41
+  end
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 32
+  po_c ulong 83
+  po_c ulong 116
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 101
+  po_c ulong 32
+  po_c ulong 195
+  po_c ulong 151
+  po_c ulong 32
+  po_c ulong 85
+  po_c ulong 73
+  po_c ulong 110
+  po_c ulong 116
+  po_c ulong 54
+  po_c ulong 52
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 61
+  po_nl
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 108
+  po_c ulong 101
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 32
+  po_c ulong 78
+  po_c ulong 97
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 45
+  po_c ulong 62
+  po_c ulong 32
+  po_c ulong 85
+  po_c ulong 73
+  po_c ulong 110
+  po_c ulong 116
+  po_c ulong 54
+  po_c ulong 52
+  po_c ulong 32
+  po_c ulong 58
+  po_c ulong 61
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 117
+  po_c ulong 110
+  po_c ulong 32
+  po_c ulong 95
+  po_c ulong 32
+  po_c ulong 61
+  po_c ulong 62
+  po_c ulong 32
+  po_c ulong 48
+  po_nl
+  for j ulong np bound 64
+    po_c ulong 32
+    po_c ulong 32
+    po_c ulong 108
+    po_c ulong 101
+    po_c ulong 116
+    po_c ulong 32
+    po_c ulong 101
+    po_c ulong 110
+    po_c ulong 118
+    po_c ulong 32
+    po_c ulong 58
+    po_c ulong 61
+    po_c ulong 32
+    po_c ulong 101
+    po_c ulong 110
+    po_c ulong 118
+    po_c ulong 83
+    po_c ulong 101
+    po_c ulong 116
+    po_c ulong 32
+    po_c ulong 101
+    po_c ulong 110
+    po_c ulong 118
+    po_c ulong 32
+    po_num add j ulong 1
+    po_c ulong 32
+    po_c ulong 112
+    po_num add j ulong 1
+    po_nl
+  end
+  po_c ulong 32
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 110
+  po_c ulong 95
+  po_num f
+  po_c ulong 95
+  po_c ulong 101
+  po_c ulong 120
+  po_c ulong 101
+  po_c ulong 99
+  po_c ulong 32
+  po_c ulong 102
+  po_c ulong 117
+  po_c ulong 101
+  po_c ulong 108
+  po_c ulong 32
+  po_c ulong 48
+  po_c ulong 32
+  po_c ulong 115
+  po_c ulong 116
+  po_c ulong 32
+  po_c ulong 101
+  po_c ulong 110
+  po_c ulong 118
+  po_nl
+  po_nl
+end
+
+fn ir_cmd_lift to ulong
+  ac = p_argc
+  if lt ac ulong 4
+    ret PR_ERR_USAGE
+  end
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  ign2 = p_get_arg ulong 3
+  put p_path2_len 0 p_copy_arg_bid BID_PATH2
+  ml = len pt_def_mod
+  for i ulong ml bound 128
+    put p_mod i get pt_def_mod i
+  end
+  put p_mod_len 0 ml
+  if ge ac ulong 6
+    ign3 = p_get_arg ulong 4
+    if not p_arg_eq pt_fl_mod
+      ret PR_ERR_USAGE
+    end
+    ign4 = p_get_arg ulong 5
+    put p_mod_len 0 p_copy_arg_bid BID_MOD
+  end
+  n = p_read_file BID_PATH get p_path_len 0
+  if lt n long 0
+    ret PR_ERR_IO
+  end
+  if not ir_parse_module
+    ret PR_ERR_IR
+  end
+  po_reset
+  po_str pt_ln_hdr1
+  po_bid_slice BID_MOD ulong 0 get p_mod_len 0
+  po_str pt_ln_hdr2
+  po_hex_bid BID_IRSHA ulong 0 ulong 32
+  po_str pt_ln_hdr3
+  po_num get ir_m 2
+  po_str pt_ln_hdr4
+  po_num get ir_m 4
+  po_str pt_ln_hdr5
+  po_num get ir_m 5
+  po_str pt_ln_rt
+  ng = get ir_m 4
+  for g ulong ng bound 4096
+    po_c ulong 32
+    po_c ulong 32
+    po_c ulong 124
+    po_c ulong 32
+    po_num g
+    po_c ulong 32
+    po_c ulong 61
+    po_c ulong 62
+    po_c ulong 32
+    po_num get ir_glen g
+    po_nl
+  end
+  po_str pt_ln_gl_end
+  nf = get ir_m 5
+  for f ulong nf bound 512
+    lf_emit_fn f
+  end
+  po_str pt_ln_ns_end
+  po_bid_slice BID_MOD ulong 0 get p_mod_len 0
+  po_nl
+  if lt p_write_file BID_PATH2 get p_path2_len 0 BID_OUT get p_out_len 0 long 0
+    ret PR_ERR_IO
+  end
+  po_reset
+  po_str pt_canon_1
+  po_hex_bid BID_IRSHA ulong 0 ulong 32
+  po_str pt_canon_5
+  po_num nf
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+note ---- Binary OSC1IR Mutant Collider Generator ----
+
+fn mt_build_path mid ulong cls ulong to void
+  dlen = get p_path2_len 0
+  p = ulong 0
+  for i ulong dlen bound 512
+    put p_mpath p get p_path2 i
+    p = add p ulong 1
+  end
+  if and gt p ulong 0 ne get p_mpath sub p ulong 1 uchar 47
+    put p_mpath p uchar 47
+    p = add p ulong 1
+  end
+  put p_mpath p uchar 109
+  p = add p ulong 1
+  put p_mpath p uchar 95
+  p = add p ulong 1
+  x = mid
+  k = ulong 0
+  for i ulong 16
+    put p_numbuf i uchar add 48 rem x ulong 10
+    x = div x ulong 10
+    k = add k ulong 1
+    if eq x ulong 0
+      break
+    end
+  end
+  for j ulong k bound 16
+    put p_mpath p get p_numbuf sub sub k j ulong 1
+    p = add p ulong 1
+  end
+  put p_mpath p uchar 95
+  p = add p ulong 1
+  put p_mpath p uchar 99
+  p = add p ulong 1
+  put p_mpath p uchar add 48 cls
+  p = add p ulong 1
+  for i ulong len pt_mut_ext
+    put p_mpath p get pt_mut_ext i
+    p = add p ulong 1
+  end
+  put p_mpath_len 0 p
+end
+
+fn mt_emit_one mid ulong cls ulong f ulong b ulong off ulong to bool
+  mt_build_path mid cls
+  if lt p_write_file BID_MPATH get p_mpath_len 0 BID_IN get p_in_len 0 long 0
+    ret false
+  end
+  po_str pt_mut_pfx
+  po_num mid
+  po_str pt_mut_c
+  po_num cls
+  po_str pt_mut_f
+  po_num f
+  po_str pt_mut_b
+  po_num b
+  po_str pt_mut_o
+  po_num off
+  po_str pt_mut_p
+  po_bid_slice BID_MPATH ulong 0 get p_mpath_len 0
+  po_nl
+  ret true
+end
+
+fn mt_swap_u32 off1 ulong off2 ulong to void
+  for i ulong 4
+    a = get p_in add off1 i
+    b = get p_in add off2 i
+    put p_in add off1 i b
+    put p_in add off2 i a
+  end
+end
+
+fn mt_const_alt ty ulong imm ulong to ulong
+  if and ge ty ulong 2 le ty ulong 5
+    lim = ulong 255
+    if eq ty ulong 3
+      lim = ulong 65535
+    end
+    if eq ty ulong 4
+      lim = ulong 4294967295
+    end
+    if eq ty ulong 5
+      lim = ulong 18446744073709551615
+    end
+    if lt imm lim
+      ret add imm ulong 1
+    end
+    ret sub imm ulong 1
+  end
+  if eq imm ulong 0
+    ret ulong 1
+  end
+  ret sub imm ulong 1
+end
+
+fn mt_try_op f ulong bj ulong oi ulong mask ulong cnt ulong to ulong
+  op = ulong get ir_oop oi
+  ty = ulong get ir_oty oi
+  ooff = ulong get ir_ooff oi
+  n = cnt
+  if ne and mask MUT_CLASS_PRED ulong 0
+    nop = ulong 0
+    if eq op ulong 30
+      nop = ulong 31
+    end
+    if eq op ulong 31
+      nop = ulong 30
+    end
+    if eq op ulong 32
+      nop = ulong 33
+    end
+    if eq op ulong 33
+      nop = ulong 32
+    end
+    if eq op ulong 34
+      nop = ulong 35
+    end
+    if eq op ulong 35
+      nop = ulong 34
+    end
+    if ne nop ulong 0
+      put p_in ooff uchar nop
+      if mt_emit_one n ulong 0 f bj ooff
+        n = add n ulong 1
+      end
+      put p_in ooff uchar op
+    end
+  end
+  if ne and mask MUT_CLASS_CONST ulong 0
+    if and eq op ulong 1 and ge ty ulong 2 le ty ulong 9
+      imoff = ulong get ir_oimoff oi
+      imm = get ir_oimm oi
+      alt = mt_const_alt ty imm
+      p_put64 BID_IN imoff alt
+      if mt_emit_one n ulong 1 f bj imoff
+        n = add n ulong 1
+      end
+      p_put64 BID_IN imoff imm
+    end
+  end
+  if ne and mask MUT_CLASS_ARITH ulong 0
+    nop = ulong 0
+    if eq op ulong 10
+      nop = ulong 11
+    end
+    if eq op ulong 11
+      nop = ulong 10
+    end
+    if eq op ulong 24
+      nop = ulong 25
+    end
+    if eq op ulong 25
+      nop = ulong 24
+    end
+    if ne nop ulong 0
+      put p_in ooff uchar nop
+      if mt_emit_one n ulong 2 f bj ooff
+        n = add n ulong 1
+      end
+      put p_in ooff uchar op
+    end
+  end
+  if ne and mask MUT_CLASS_BRANCH ulong 0
+    if eq op ulong 61
+      ao = ulong get ir_oaoff oi
+      mt_swap_u32 add ao ulong 8 add ao ulong 12
+      if mt_emit_one n ulong 3 f bj add ao ulong 8
+        n = add n ulong 1
+      end
+      mt_swap_u32 add ao ulong 8 add ao ulong 12
+    end
+  end
+  if ne and mask MUT_CLASS_GUARD ulong 0
+    if eq op ulong 2
+      ao = ulong get ir_oaoff oi
+      mt_swap_u32 add ao ulong 4 add ao ulong 8
+      if mt_emit_one n ulong 4 f bj add ao ulong 4
+        n = add n ulong 1
+      end
+      mt_swap_u32 add ao ulong 4 add ao ulong 8
+    end
+    nop = ulong 0
+    if eq op ulong 32
+      nop = ulong 35
+    end
+    if eq op ulong 33
+      nop = ulong 34
+    end
+    if eq op ulong 34
+      nop = ulong 33
+    end
+    if eq op ulong 35
+      nop = ulong 32
+    end
+    if ne nop ulong 0
+      put p_in ooff uchar nop
+      if mt_emit_one n ulong 4 f bj ooff
+        n = add n ulong 1
+      end
+      put p_in ooff uchar op
+    end
+  end
+  ret n
+end
+
+fn mt_run_fn f ulong mask ulong cnt ulong to ulong
+  n = cnt
+  b0 = ulong get ir_fb0 f
+  nb = ulong get ir_fnb f
+  for bj ulong nb bound 8192
+    bid = add b0 bj
+    o0 = ulong get ir_bo0 bid
+    no = ulong get ir_bno bid
+    for oj ulong no bound 65536
+      n = mt_try_op f bj add o0 oj mask n
+    end
+  end
+  ret n
+end
+
+fn ir_cmd_mutate to ulong
+  ac = p_argc
+  if lt ac ulong 4
+    ret PR_ERR_USAGE
+  end
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  ign = p_get_arg ulong 3
+  put p_path2_len 0 p_copy_arg_bid BID_PATH2
+  put p_has 3 ulong 0
+  put p_u64 0 ulong 0
+  mask = ulong 31
+  idx = ulong 4
+  while lt idx ac bound 32
+    ign = p_get_arg idx
+    if ge add idx ulong 1 ac
+      ret PR_ERR_USAGE
+    end
+    if p_arg_eq pt_fl_fn
+      ign = p_get_arg add idx ulong 1
+      v = p_parse_u64
+      if ne get p_has 15 ulong 0
+        ret PR_ERR_USAGE
+      end
+      put p_has 3 ulong 1
+      put p_u64 0 v
+    else
+      if p_arg_eq pt_fl_mask
+        ign = p_get_arg add idx ulong 1
+        mask = p_parse_u64
+        if ne get p_has 15 ulong 0
+          ret PR_ERR_USAGE
+        end
+      else
+        ret PR_ERR_USAGE
+      end
+    end
+    idx = add idx ulong 2
+  end
+  if lt p_read_file BID_PATH get p_path_len 0 long 0
+    ret PR_ERR_IO
+  end
+  if not ir_parse_module
+    ret PR_ERR_IR
+  end
+  po_reset
+  cnt = ulong 0
+  for f ulong get ir_m 5 bound 512
+    if or eq get p_has 3 ulong 0 eq f get p_u64 0
+      cnt = mt_run_fn f mask cnt
+    end
+  end
+  po_flush_stdout
+  ret PR_OK
+end

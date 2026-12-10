@@ -1,0 +1,928 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/proc/proc_capsules.om -- Pure-OM-2 encoders, fail-closed verifiers, and negative-control self-tests for OMIN01, OMRC01, and OMFB01.
+
+fn cp_read_urandom32 to bool
+  fd = fopen pt_urandom 0 len pt_urandom 0 0
+  if lt fd long 0
+    ret false
+  end
+  got = ulong 0
+  while lt got ulong 32 bound 64
+    k = read int fd p_seed got sub ulong 32 got
+    if le k long 0
+      cl = fclose int fd
+      ret false
+    end
+    got = add got ulong k
+  end
+  cl = fclose int fd
+  ret true
+end
+
+fn cp_cmd_keygen to ulong
+  if lt p_argc ulong 4
+    ret PR_ERR_USAGE
+  end
+  ign1 = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  ign2 = p_get_arg ulong 3
+  put p_path2_len 0 p_copy_arg_bid BID_PATH2
+  if not cp_read_urandom32
+    ret PR_ERR_IO
+  end
+  p_ed_pubkey
+  if lt p_write_secret BID_PATH get p_path_len 0 BID_SEED ulong 32 long 0
+    ret PR_ERR_IO
+  end
+  if lt p_write_file BID_PATH2 get p_path2_len 0 BID_PUB ulong 32 long 0
+    ret PR_ERR_IO
+  end
+  po_reset
+  po_str pt_ok_key
+  po_hex_bid BID_PUB ulong 0 ulong 32
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+fn cp_cmd_sha256 to ulong
+  if lt p_argc ulong 3
+    ret PR_ERR_USAGE
+  end
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  n = p_read_file BID_PATH get p_path_len 0
+  if lt n long 0
+    ret PR_ERR_IO
+  end
+  p_sha_bid BID_IN ulong 0 ulong n
+  po_reset
+  po_hex_bid BID_SHDIG ulong 0 ulong 32
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+fn cp_omin_zero to void
+  for i ulong OMIN_LEN
+    put p_omin i uchar 0
+  end
+  for i ulong 6
+    put p_omin i get pt_omin_magic i
+  end
+  p_put32 BID_OMIN ulong 8 ulong 1
+  p_put32 BID_OMIN ulong 12 ulong 1
+  p_put64 BID_OMIN ulong 160 ulong 1
+end
+
+fn cp_omin_seal to void
+  for i ulong 48
+    put p_omin add ulong 176 i uchar 0
+  end
+  p_sha_dom pt_omin_seal BID_OMIN ulong 0 ulong 224
+  p_copy32 BID_OMIN ulong 224 BID_SHDIG ulong 0
+end
+
+fn cp_omin_verify to ulong
+  for i ulong 6
+    if ne get p_omin i get pt_omin_magic i
+      ret PR_ERR_TAMPER
+    end
+  end
+  if or ne get p_omin 6 uchar 0 ne get p_omin 7 uchar 0
+    ret PR_ERR_TAMPER
+  end
+  if ne p_get32 BID_OMIN ulong 8 ulong 1
+    ret PR_ERR_TAMPER
+  end
+  if eq p_get32 BID_OMIN ulong 12 ulong 0
+    ret PR_ERR_TAMPER
+  end
+  if eq p_get64 BID_OMIN ulong 160 ulong 0
+    ret PR_ERR_TAMPER
+  end
+  if not p_is_zero BID_OMIN ulong 176 ulong 48
+    ret PR_ERR_TAMPER
+  end
+  p_sha_dom pt_omin_seal BID_OMIN ulong 0 ulong 224
+  if not p_eq32 BID_OMIN ulong 224 BID_SHDIG ulong 0
+    ret PR_ERR_TAMPER
+  end
+  ret PR_OK
+end
+
+fn cp_build_sig_msg dom view uchar * dbid ulong to ulong
+  dl = len dom
+  for i ulong dl bound 64
+    put p_msg i get dom i
+  end
+  put p_msg dl uchar 0
+  base = add dl ulong 1
+  for i ulong 32
+    put p_msg add base i bg dbid i
+  end
+  ret add base ulong 32
+end
+
+fn cp_omrc_zero to void
+  for i ulong OMRC_LEN
+    put p_omrc i uchar 0
+  end
+  for i ulong 6
+    put p_omrc i get pt_omrc_magic i
+  end
+  p_put32 BID_OMRC ulong 8 ulong 1
+  p_put32 BID_OMRC ulong 12 ulong 15
+end
+
+fn cp_omrc_seal to void
+  for i ulong 56
+    put p_omrc add ulong 328 i uchar 0
+  end
+  p_ed_pubkey
+  p_copy32 BID_OMRC ulong 384 BID_PUB ulong 0
+  p_sha_dom pt_omrc_seal BID_OMRC ulong 0 ulong 416
+  p_copy32 BID_OMRC ulong 416 BID_SHDIG ulong 0
+  ml = cp_build_sig_msg pt_omrc_sig BID_SHDIG
+  p_ed_sign ml
+  for i ulong 64
+    put p_omrc add ulong 448 i get p_sig i
+  end
+end
+
+fn cp_omrc_check_intent to ulong
+  if ne cp_omin_verify PR_OK
+    ret PR_ERR_TAMPER
+  end
+  p_sha_bid BID_OMIN ulong 0 OMIN_LEN
+  if not p_eq32 BID_OMRC ulong 16 BID_SHDIG ulong 0
+    ret PR_ERR_BUDGET
+  end
+  req_mask = p_get64 BID_OMIN ulong 112
+  hit_mask = p_get64 BID_OMRC ulong 272
+  if ne and hit_mask req_mask req_mask
+    ret PR_ERR_BUDGET
+  end
+  if lt p_get64 BID_OMRC ulong 256 p_get64 BID_OMIN ulong 160
+    ret PR_ERR_BUDGET
+  end
+  if lt p_get64 BID_OMRC ulong 280 p_get64 BID_OMIN ulong 120
+    ret PR_ERR_BUDGET
+  end
+  if gt p_get64 BID_OMRC ulong 288 p_get64 BID_OMIN ulong 128
+    ret PR_ERR_BUDGET
+  end
+  if gt p_get64 BID_OMRC ulong 296 p_get64 BID_OMIN ulong 136
+    ret PR_ERR_BUDGET
+  end
+  if gt p_get64 BID_OMRC ulong 304 p_get64 BID_OMIN ulong 144
+    ret PR_ERR_BUDGET
+  end
+  if gt p_get64 BID_OMRC ulong 312 p_get64 BID_OMIN ulong 152
+    ret PR_ERR_BUDGET
+  end
+  ret PR_OK
+end
+
+fn cp_omrc_verify chk_pub ulong chk_int ulong to ulong
+  for i ulong 6
+    if ne get p_omrc i get pt_omrc_magic i
+      ret PR_ERR_TAMPER
+    end
+  end
+  if or ne get p_omrc 6 uchar 0 ne get p_omrc 7 uchar 0
+    ret PR_ERR_TAMPER
+  end
+  if ne p_get32 BID_OMRC ulong 8 ulong 1
+    ret PR_ERR_TAMPER
+  end
+  if ne p_get32 BID_OMRC ulong 12 ulong 15
+    ret PR_ERR_TAMPER
+  end
+  if not p_is_zero BID_OMRC ulong 328 ulong 56
+    ret PR_ERR_TAMPER
+  end
+  p_sha_dom pt_omrc_seal BID_OMRC ulong 0 ulong 416
+  if not p_eq32 BID_OMRC ulong 416 BID_SHDIG ulong 0
+    ret PR_ERR_TAMPER
+  end
+  if or ne p_get64 BID_OMRC ulong 240 ulong 0 gt p_get64 BID_OMRC ulong 248 ulong 7
+    ret PR_ERR_LEAN
+  end
+  mgen = p_get64 BID_OMRC ulong 256
+  mkil = p_get64 BID_OMRC ulong 264
+  if or eq mgen ulong 0 ne mkil mgen
+    ret PR_ERR_MUTANT
+  end
+  p_copy32 BID_PUB ulong 0 BID_OMRC ulong 384
+  if ne chk_pub ulong 0
+    if not p_eq32 BID_PUB ulong 0 BID_EPUB ulong 0
+      ret PR_ERR_SIG
+    end
+  end
+  for i ulong 64
+    put p_sig i get p_omrc add ulong 448 i
+  end
+  p_copy32 BID_HASH32 ulong 0 BID_OMRC ulong 416
+  ml = cp_build_sig_msg pt_omrc_sig BID_HASH32
+  if eq p_ed_verify ml ulong 0
+    ret PR_ERR_SIG
+  end
+  if ne chk_int ulong 0
+    ret cp_omrc_check_intent
+  end
+  ret PR_OK
+end
+
+fn cp_omfb_zero to void
+  for i ulong OMFB_LEN
+    put p_omfb i uchar 0
+  end
+  for i ulong 6
+    put p_omfb i get pt_omfb_magic i
+  end
+  p_put32 BID_OMFB ulong 8 ulong 1
+end
+
+fn cp_omfb_seal to void
+  p_ed_pubkey
+  p_copy32 BID_OMFB ulong 160 BID_PUB ulong 0
+  p_sha_bid BID_OMFB ulong 0 ulong 192
+  ml = cp_build_sig_msg pt_omfb_sig BID_SHDIG
+  p_ed_sign ml
+  for i ulong 64
+    put p_omfb add ulong 192 i get p_sig i
+  end
+end
+
+fn cp_omfb_verify chk_pub ulong to ulong
+  for i ulong 6
+    if ne get p_omfb i get pt_omfb_magic i
+      ret PR_ERR_TAMPER
+    end
+  end
+  if or ne get p_omfb 6 uchar 0 ne get p_omfb 7 uchar 0
+    ret PR_ERR_TAMPER
+  end
+  if ne p_get32 BID_OMFB ulong 8 ulong 1
+    ret PR_ERR_TAMPER
+  end
+  op = p_get32 BID_OMFB ulong 12
+  if or eq op ulong 0 gt op ulong 6
+    ret PR_ERR_TAMPER
+  end
+  res = p_get32 BID_OMFB ulong 16
+  if or eq res ulong 0 gt res ulong 4
+    ret PR_ERR_TAMPER
+  end
+  p_copy32 BID_PUB ulong 0 BID_OMFB ulong 160
+  if ne chk_pub ulong 0
+    if not p_eq32 BID_PUB ulong 0 BID_EPUB ulong 0
+      ret PR_ERR_SIG
+    end
+  end
+  for i ulong 64
+    put p_sig i get p_omfb add ulong 192 i
+  end
+  p_sha_bid BID_OMFB ulong 0 ulong 192
+  ml = cp_build_sig_msg pt_omfb_sig BID_SHDIG
+  if eq p_ed_verify ml ulong 0
+    ret PR_ERR_SIG
+  end
+  ret PR_OK
+end
+
+fn cp_omin_apply_arg val_idx ulong to ulong
+  if p_arg_eq pt_fl_parent
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMIN ulong 16
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_oracle
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMIN ulong 48
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_leaninv
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMIN ulong 80
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  off = ulong 999
+  is32 = ulong 0
+  if p_arg_eq pt_fl_cap
+    off = ulong 12
+    is32 = ulong 1
+  end
+  if p_arg_eq pt_fl_mutmask
+    off = ulong 112
+  end
+  if p_arg_eq pt_fl_minbps
+    off = ulong 120
+  end
+  if p_arg_eq pt_fl_maxp99
+    off = ulong 128
+  end
+  if p_arg_eq pt_fl_maxrss
+    off = ulong 136
+  end
+  if p_arg_eq pt_fl_maxfd
+    off = ulong 144
+  end
+  if p_arg_eq pt_fl_maxxid
+    off = ulong 152
+  end
+  if p_arg_eq pt_fl_minmut
+    off = ulong 160
+  end
+  if eq off ulong 999
+    ret PR_ERR_USAGE
+  end
+  ign = p_get_arg val_idx
+  v = p_parse_u64
+  if ne get p_has 15 ulong 0
+    ret PR_ERR_USAGE
+  end
+  if ne is32 ulong 0
+    p_put32 BID_OMIN off v
+  else
+    p_put64 BID_OMIN off v
+  end
+  ret PR_OK
+end
+
+fn cp_cmd_emit_omin to ulong
+  ac = p_argc
+  if lt ac ulong 3
+    ret PR_ERR_USAGE
+  end
+  cp_omin_zero
+  p_put64 BID_OMIN ulong 168 ulong realns
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  idx = ulong 3
+  while lt idx ac bound 64
+    ign2 = p_get_arg idx
+    if ge add idx ulong 1 ac
+      ret PR_ERR_USAGE
+    end
+    rc = cp_omin_apply_arg add idx ulong 1
+    if ne rc PR_OK
+      ret rc
+    end
+    idx = add idx ulong 2
+  end
+  cp_omin_seal
+  vrc = cp_omin_verify
+  if ne vrc PR_OK
+    ret vrc
+  end
+  if lt p_write_file BID_PATH get p_path_len 0 BID_OMIN OMIN_LEN long 0
+    ret PR_ERR_IO
+  end
+  p_sha_bid BID_OMIN ulong 0 OMIN_LEN
+  po_reset
+  po_str pt_ok_omin
+  po_hex_bid BID_SHDIG ulong 0 ulong 32
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+fn cp_cmd_verify_omin to ulong
+  if lt p_argc ulong 3
+    ret PR_ERR_USAGE
+  end
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  if not p_read_exact BID_PATH get p_path_len 0 BID_OMIN OMIN_LEN
+    ret PR_ERR_TAMPER
+  end
+  vrc = cp_omin_verify
+  if ne vrc PR_OK
+    ret vrc
+  end
+  p_sha_bid BID_OMIN ulong 0 OMIN_LEN
+  po_reset
+  po_str pt_ok_omin
+  po_hex_bid BID_SHDIG ulong 0 ulong 32
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+fn cp_omrc_apply_flag val_idx ulong to ulong
+  if p_arg_eq pt_fl_seed
+    ign = p_get_arg val_idx
+    put p_path2_len 0 p_copy_arg_bid BID_PATH2
+    if not p_read_exact BID_PATH2 get p_path2_len 0 BID_SEED ulong 32
+      ret PR_ERR_IO
+    end
+    put p_has 0 ulong 1
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_ominh
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMRC ulong 16
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_omirh
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMRC ulong 48
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_omh
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMRC ulong 80
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_comph
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMRC ulong 112
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_binh
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMRC ulong 144
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_leanh
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMRC ulong 176
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_cloneh
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMRC ulong 208
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  ret ulong 99
+end
+
+fn cp_omrc_apply_num val_idx ulong to ulong
+  off = ulong 999
+  is32 = ulong 0
+  if p_arg_eq pt_fl_flags
+    off = ulong 12
+    is32 = ulong 1
+  end
+  if p_arg_eq pt_fl_sorry
+    off = ulong 240
+  end
+  if p_arg_eq pt_fl_axioms
+    off = ulong 248
+  end
+  if p_arg_eq pt_fl_mgen
+    off = ulong 256
+  end
+  if p_arg_eq pt_fl_mkill
+    off = ulong 264
+  end
+  if p_arg_eq pt_fl_mhit
+    off = ulong 272
+  end
+  if p_arg_eq pt_fl_bps
+    off = ulong 280
+  end
+  if p_arg_eq pt_fl_p99
+    off = ulong 288
+  end
+  if p_arg_eq pt_fl_rss
+    off = ulong 296
+  end
+  if p_arg_eq pt_fl_fdd
+    off = ulong 304
+  end
+  if p_arg_eq pt_fl_xidd
+    off = ulong 312
+  end
+  if eq off ulong 999
+    ret PR_ERR_USAGE
+  end
+  ign = p_get_arg val_idx
+  v = p_parse_u64
+  if ne get p_has 15 ulong 0
+    ret PR_ERR_USAGE
+  end
+  if ne is32 ulong 0
+    p_put32 BID_OMRC off v
+  else
+    p_put64 BID_OMRC off v
+  end
+  ret PR_OK
+end
+
+fn cp_cmd_emit_omrc to ulong
+  ac = p_argc
+  if lt ac ulong 5
+    ret PR_ERR_USAGE
+  end
+  cp_omrc_zero
+  put p_has 0 ulong 0
+  p_put64 BID_OMRC ulong 320 ulong realns
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  idx = ulong 3
+  while lt idx ac bound 64
+    ign2 = p_get_arg idx
+    if ge add idx ulong 1 ac
+      ret PR_ERR_USAGE
+    end
+    rc = cp_omrc_apply_flag add idx ulong 1
+    if eq rc ulong 99
+      rc = cp_omrc_apply_num add idx ulong 1
+    end
+    if ne rc PR_OK
+      ret rc
+    end
+    idx = add idx ulong 2
+  end
+  if eq get p_has 0 ulong 0
+    ret PR_ERR_USAGE
+  end
+  cp_omrc_seal
+  if lt p_write_file BID_PATH get p_path_len 0 BID_OMRC OMRC_LEN long 0
+    ret PR_ERR_IO
+  end
+  p_sha_bid BID_OMRC ulong 0 OMRC_LEN
+  po_reset
+  po_str pt_ok_omrc
+  po_hex_bid BID_SHDIG ulong 0 ulong 32
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+fn cp_cmd_verify_omrc to ulong
+  ac = p_argc
+  if lt ac ulong 3
+    ret PR_ERR_USAGE
+  end
+  put p_has 1 ulong 0
+  put p_has 2 ulong 0
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  idx = ulong 3
+  while lt idx ac bound 32
+    ign2 = p_get_arg idx
+    if ge add idx ulong 1 ac
+      ret PR_ERR_USAGE
+    end
+    if p_arg_eq pt_fl_pub
+      ign3 = p_get_arg add idx ulong 1
+      put p_path2_len 0 p_copy_arg_bid BID_PATH2
+      if not p_read_exact BID_PATH2 get p_path2_len 0 BID_EPUB ulong 32
+        ret PR_ERR_IO
+      end
+      put p_has 1 ulong 1
+    else
+      if p_arg_eq pt_fl_intent
+        ign3 = p_get_arg add idx ulong 1
+        put p_path3_len 0 p_copy_arg_bid BID_PATH3
+        if not p_read_exact BID_PATH3 get p_path3_len 0 BID_OMIN OMIN_LEN
+          ret PR_ERR_TAMPER
+        end
+        put p_has 2 ulong 1
+      else
+        ret PR_ERR_USAGE
+      end
+    end
+    idx = add idx ulong 2
+  end
+  if not p_read_exact BID_PATH get p_path_len 0 BID_OMRC OMRC_LEN
+    ret PR_ERR_TAMPER
+  end
+  vrc = cp_omrc_verify get p_has 1 get p_has 2
+  if ne vrc PR_OK
+    ret vrc
+  end
+  p_sha_bid BID_OMRC ulong 0 OMRC_LEN
+  po_reset
+  po_str pt_ok_omrc
+  po_hex_bid BID_SHDIG ulong 0 ulong 32
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+fn cp_omfb_apply_arg val_idx ulong to ulong
+  if p_arg_eq pt_fl_seed
+    ign = p_get_arg val_idx
+    put p_path2_len 0 p_copy_arg_bid BID_PATH2
+    if not p_read_exact BID_PATH2 get p_path2_len 0 BID_SEED ulong 32
+      ret PR_ERR_IO
+    end
+    put p_has 0 ulong 1
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_prev
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMFB ulong 48
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  if p_arg_eq pt_fl_ref
+    ign = p_get_arg val_idx
+    if not p_parse_hex32 BID_OMFB ulong 80
+      ret PR_ERR_USAGE
+    end
+    ret PR_OK
+  end
+  off = ulong 999
+  is32 = ulong 0
+  if p_arg_eq pt_fl_op
+    off = ulong 12
+    is32 = ulong 1
+  end
+  if p_arg_eq pt_fl_res
+    off = ulong 16
+    is32 = ulong 1
+  end
+  if p_arg_eq pt_fl_pid
+    off = ulong 20
+    is32 = ulong 1
+  end
+  if p_arg_eq pt_fl_seq
+    off = ulong 24
+  end
+  if p_arg_eq pt_fl_ttl
+    off = ulong 40
+  end
+  if p_arg_eq pt_fl_bps
+    off = ulong 112
+  end
+  if p_arg_eq pt_fl_p99
+    off = ulong 120
+  end
+  if p_arg_eq pt_fl_rss
+    off = ulong 128
+  end
+  if p_arg_eq pt_fl_temp
+    off = ulong 136
+  end
+  if p_arg_eq pt_fl_xidd
+    off = ulong 144
+  end
+  if p_arg_eq pt_fl_tag
+    off = ulong 152
+  end
+  if eq off ulong 999
+    ret PR_ERR_USAGE
+  end
+  ign = p_get_arg val_idx
+  v = p_parse_u64
+  if ne get p_has 15 ulong 0
+    ret PR_ERR_USAGE
+  end
+  if eq off ulong 40
+    now = p_get64 BID_OMFB ulong 32
+    p_put64 BID_OMFB ulong 40 add now v
+  else
+    if ne is32 ulong 0
+      p_put32 BID_OMFB off v
+    else
+      p_put64 BID_OMFB off v
+    end
+  end
+  ret PR_OK
+end
+
+fn cp_cmd_emit_omfb to ulong
+  ac = p_argc
+  if lt ac ulong 5
+    ret PR_ERR_USAGE
+  end
+  cp_omfb_zero
+  put p_has 0 ulong 0
+  now = ulong realns
+  p_put64 BID_OMFB ulong 32 now
+  p_put64 BID_OMFB ulong 40 add now ulong 120000000000
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  idx = ulong 3
+  while lt idx ac bound 64
+    ign2 = p_get_arg idx
+    if ge add idx ulong 1 ac
+      ret PR_ERR_USAGE
+    end
+    rc = cp_omfb_apply_arg add idx ulong 1
+    if ne rc PR_OK
+      ret rc
+    end
+    idx = add idx ulong 2
+  end
+  if eq get p_has 0 ulong 0
+    ret PR_ERR_USAGE
+  end
+  cp_omfb_seal
+  vrc = cp_omfb_verify ulong 0
+  if ne vrc PR_OK
+    ret vrc
+  end
+  if lt p_write_file BID_PATH get p_path_len 0 BID_OMFB OMFB_LEN long 0
+    ret PR_ERR_IO
+  end
+  p_sha_bid BID_OMFB ulong 0 OMFB_LEN
+  po_reset
+  po_str pt_ok_omfb
+  po_hex_bid BID_SHDIG ulong 0 ulong 32
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+fn cp_cmd_verify_omfb to ulong
+  ac = p_argc
+  if lt ac ulong 3
+    ret PR_ERR_USAGE
+  end
+  put p_has 1 ulong 0
+  ign = p_get_arg ulong 2
+  put p_path_len 0 p_copy_arg_bid BID_PATH
+  if ge ac ulong 5
+    ign2 = p_get_arg ulong 3
+    if not p_arg_eq pt_fl_pub
+      ret PR_ERR_USAGE
+    end
+    ign3 = p_get_arg ulong 4
+    put p_path2_len 0 p_copy_arg_bid BID_PATH2
+    if not p_read_exact BID_PATH2 get p_path2_len 0 BID_EPUB ulong 32
+      ret PR_ERR_IO
+    end
+    put p_has 1 ulong 1
+  end
+  if not p_read_exact BID_PATH get p_path_len 0 BID_OMFB OMFB_LEN
+    ret PR_ERR_TAMPER
+  end
+  vrc = cp_omfb_verify get p_has 1
+  if ne vrc PR_OK
+    ret vrc
+  end
+  p_sha_bid BID_OMFB ulong 0 OMFB_LEN
+  po_reset
+  po_str pt_ok_omfb
+  po_hex_bid BID_SHDIG ulong 0 ulong 32
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end
+
+fn cp_st_fail step ulong to ulong
+  po_reset
+  po_str pt_fail_self
+  po_num step
+  po_nl
+  po_flush_stderr
+  ret step
+end
+
+fn cp_selftest_part1 to ulong
+  for i ulong 32
+    put p_seed i uchar add i ulong 7
+  end
+  cp_omin_zero
+  p_put32 BID_OMIN ulong 12 ulong 5
+  p_put64 BID_OMIN ulong 112 ulong 31
+  p_put64 BID_OMIN ulong 120 ulong 1000000
+  p_put64 BID_OMIN ulong 128 ulong 5000
+  p_put64 BID_OMIN ulong 136 ulong 4096
+  p_put64 BID_OMIN ulong 144 ulong 0
+  p_put64 BID_OMIN ulong 152 ulong 0
+  p_put64 BID_OMIN ulong 160 ulong 10
+  cp_omin_seal
+  if ne cp_omin_verify PR_OK
+    ret ulong 1
+  end
+  put p_omin 120 xor get p_omin 120 uchar 1
+  if ne cp_omin_verify PR_ERR_TAMPER
+    ret ulong 2
+  end
+  put p_omin 120 xor get p_omin 120 uchar 1
+  put p_omin 180 uchar 1
+  if ne cp_omin_verify PR_ERR_TAMPER
+    ret ulong 3
+  end
+  put p_omin 180 uchar 0
+  p_sha_bid BID_OMIN ulong 0 OMIN_LEN
+  cp_omrc_zero
+  p_copy32 BID_OMRC ulong 16 BID_SHDIG ulong 0
+  p_put64 BID_OMRC ulong 240 ulong 0
+  p_put64 BID_OMRC ulong 248 ulong 7
+  p_put64 BID_OMRC ulong 256 ulong 12
+  p_put64 BID_OMRC ulong 264 ulong 12
+  p_put64 BID_OMRC ulong 272 ulong 31
+  p_put64 BID_OMRC ulong 280 ulong 2000000
+  p_put64 BID_OMRC ulong 288 ulong 1200
+  p_put64 BID_OMRC ulong 296 ulong 1024
+  p_put64 BID_OMRC ulong 304 ulong 0
+  p_put64 BID_OMRC ulong 312 ulong 0
+  cp_omrc_seal
+  p_copy32 BID_EPUB ulong 0 BID_PUB ulong 0
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_OK
+    ret ulong 4
+  end
+  put p_omrc 280 xor get p_omrc 280 uchar 1
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_ERR_TAMPER
+    ret ulong 5
+  end
+  put p_omrc 280 xor get p_omrc 280 uchar 1
+  put p_omrc 460 xor get p_omrc 460 uchar 1
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_ERR_SIG
+    ret ulong 6
+  end
+  put p_omrc 460 xor get p_omrc 460 uchar 1
+  put p_exp_pub 0 xor get p_exp_pub 0 uchar 1
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_ERR_SIG
+    ret ulong 7
+  end
+  put p_exp_pub 0 xor get p_exp_pub 0 uchar 1
+  ret ulong 0
+end
+
+fn cp_selftest_part2 to ulong
+  p_put64 BID_OMRC ulong 240 ulong 1
+  cp_omrc_seal
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_ERR_LEAN
+    ret ulong 8
+  end
+  p_put64 BID_OMRC ulong 240 ulong 0
+  p_put64 BID_OMRC ulong 248 ulong 8
+  cp_omrc_seal
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_ERR_LEAN
+    ret ulong 9
+  end
+  p_put64 BID_OMRC ulong 248 ulong 7
+  p_put64 BID_OMRC ulong 264 ulong 11
+  cp_omrc_seal
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_ERR_MUTANT
+    ret ulong 10
+  end
+  p_put64 BID_OMRC ulong 264 ulong 12
+  p_put64 BID_OMRC ulong 280 ulong 500000
+  cp_omrc_seal
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_ERR_BUDGET
+    ret ulong 11
+  end
+  p_put64 BID_OMRC ulong 280 ulong 2000000
+  p_put64 BID_OMRC ulong 312 ulong 1
+  cp_omrc_seal
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_ERR_BUDGET
+    ret ulong 12
+  end
+  p_put64 BID_OMRC ulong 312 ulong 0
+  p_put64 BID_OMRC ulong 272 ulong 15
+  cp_omrc_seal
+  if ne cp_omrc_verify ulong 1 ulong 1 PR_ERR_BUDGET
+    ret ulong 13
+  end
+  cp_omfb_zero
+  p_put32 BID_OMFB ulong 12 ulong 1
+  p_put32 BID_OMFB ulong 16 ulong 1
+  p_put32 BID_OMFB ulong 20 ulong 4242
+  p_put64 BID_OMFB ulong 24 ulong 1
+  cp_omfb_seal
+  if ne cp_omfb_verify ulong 1 PR_OK
+    ret ulong 14
+  end
+  put p_omfb 24 xor get p_omfb 24 uchar 1
+  if ne cp_omfb_verify ulong 1 PR_ERR_SIG
+    ret ulong 15
+  end
+  ret ulong 0
+end
+
+fn cp_cmd_selftest to ulong
+  r1 = cp_selftest_part1
+  if ne r1 ulong 0
+    ret cp_st_fail r1
+  end
+  r2 = cp_selftest_part2
+  if ne r2 ulong 0
+    ret cp_st_fail r2
+  end
+  po_reset
+  po_str pt_ok_self
+  po_flush_stdout
+  ret PR_OK
+end

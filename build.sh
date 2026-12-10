@@ -195,6 +195,66 @@ om2"
   fi
 }
 
+compile_proc() {
+  plat="$1"
+  out_bin="$2"
+  if [ "$plat" = "macos" ]; then
+    omc_bin="${OMC:-$HOME/.local/bin/omc}"
+    hdr="target a64macos
+om2"
+  else
+    if [ -n "${OMC:-}" ]; then
+      omc_bin="$OMC"
+    elif [ -x "$HOME/omega-mv/seed/out/omc" ]; then
+      omc_bin="$HOME/omega-mv/seed/out/omc"
+    elif [ -x "$HOME/canon/omega-mv/seed/out/omc" ]; then
+      omc_bin="$HOME/canon/omega-mv/seed/out/omc"
+    else
+      omc_bin="$HOME/.local/bin/omc"
+    fi
+    hdr="om2"
+  fi
+  if [ ! -x "$omc_bin" ]; then
+    echo "ERROR: omc not executable at $omc_bin" >&2
+    exit 1
+  fi
+  tmp_src="$BUILD_DIR/.proc_unit.om.tmp"
+  tmp_bin="$out_bin.tmp"
+  {
+    printf '%s\n' "$hdr"
+    cat "$ROOT/src/proc/crypto/sha256.om" \
+        "$ROOT/src/proc/crypto/sha512.om" \
+        "$ROOT/src/proc/crypto/ed25519.om" \
+        "$ROOT/src/proc/crypto/ed_sign.om" \
+        "$ROOT/src/proc/proc_defs.om" \
+        "$ROOT/src/proc/proc_io.om" \
+        "$ROOT/src/proc/proc_capsules.om" \
+        "$ROOT/src/proc/proc_ir.om" \
+        "$ROOT/src/proc/proc_main.om"
+  } > "$tmp_src"
+  set +e
+  "$omc_bin" < "$tmp_src" > "$tmp_bin"
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    rm -f "$tmp_bin"
+    echo "ERROR: omc failed (rc=$rc) on $tmp_src" >&2
+    exit "$rc"
+  fi
+  rm -f "$tmp_src"
+  chmod +x "$tmp_bin"
+  if [ "$plat" = "macos" ]; then
+    codesign -s - -f "$tmp_bin" >/dev/null
+  fi
+  sz="$(file_size "$tmp_bin")"
+  mv -f "$tmp_bin" "$out_bin"
+  echo "BUILT $out_bin (${sz} bytes)"
+  if [ "$sz" -ge 204800 ]; then
+    echo "ERROR: binary $out_bin >= 204800 bytes ($sz)" >&2
+    exit 1
+  fi
+}
+
 if [ "$MODE" = "test-unit" ]; then
   test_om="${2:?usage: build.sh test-unit <test.om> <out_bin>}"
   out_bin="${3:?usage: build.sh test-unit <test.om> <out_bin>}"
@@ -207,17 +267,30 @@ if [ "$MODE" = "test-unit" ]; then
   exit 0
 fi
 
+if [ "$MODE" = "proc" ]; then
+  if [ "$UNAME_S" = "Darwin" ]; then
+    compile_proc "macos" "$BUILD_DIR/omega-proc"
+  else
+    compile_proc "linux" "$BUILD_DIR/omega-proc-linux-arm64"
+    cp -f "$BUILD_DIR/omega-proc-linux-arm64" "$BUILD_DIR/omega-proc"
+  fi
+  exit 0
+fi
+
 if [ "$MODE" = "macos" ]; then
   compile_ng_macos "$BUILD_DIR/omega-inspector"
   compile_omc "macos" "$BUILD_DIR/omega-inspector-cli" 1 0
+  compile_proc "macos" "$BUILD_DIR/omega-proc"
 elif [ "$MODE" = "macos-cli" ]; then
   compile_omc "macos" "$BUILD_DIR/omega-inspector-cli" 1 0
 elif [ "$MODE" = "linux" ]; then
   compile_omc "linux" "$BUILD_DIR/omega-inspector-linux-arm64" 1 1
+  compile_proc "linux" "$BUILD_DIR/omega-proc-linux-arm64"
   if [ "$UNAME_S" != "Darwin" ]; then
     cp -f "$BUILD_DIR/omega-inspector-linux-arm64" "$BUILD_DIR/omega-inspector"
+    cp -f "$BUILD_DIR/omega-proc-linux-arm64" "$BUILD_DIR/omega-proc"
   fi
 else
-  echo "Usage: $0 [auto|macos|macos-cli|linux|test-unit <test.om> <out_bin>]" >&2
+  echo "Usage: $0 [auto|macos|macos-cli|linux|proc|test-unit <test.om> <out_bin>]" >&2
   exit 2
 fi

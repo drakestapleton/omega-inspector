@@ -1,0 +1,520 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/proc/proc_io.om -- Global-safe buffer I/O, formatting, hex/decimal parsing, CLI args, SHA-256, and Ed25519 wrappers.
+
+fn bg bid ulong off ulong to uchar
+  if eq bid BID_OMIN
+    ret get p_omin off
+  end
+  if eq bid BID_OMRC
+    ret get p_omrc off
+  end
+  if eq bid BID_OMFB
+    ret get p_omfb off
+  end
+  if eq bid BID_IN
+    ret get p_in off
+  end
+  if eq bid BID_OUT
+    ret get p_out off
+  end
+  if eq bid BID_PATH
+    ret get p_path off
+  end
+  if eq bid BID_PATH2
+    ret get p_path2 off
+  end
+  if eq bid BID_PATH3
+    ret get p_path3 off
+  end
+  if eq bid BID_MOD
+    ret get p_mod off
+  end
+  if eq bid BID_MPATH
+    ret get p_mpath off
+  end
+  if eq bid BID_SHDIG
+    ret get sh_dig off
+  end
+  if eq bid BID_PUB
+    ret get p_pub off
+  end
+  if eq bid BID_EPUB
+    ret get p_exp_pub off
+  end
+  if eq bid BID_IRSHA
+    ret get ir_sha off
+  end
+  if eq bid BID_SEED
+    ret get p_seed off
+  end
+  ret get p_hash32 off
+end
+
+fn bp bid ulong off ulong v uchar to void
+  if eq bid BID_OMIN
+    put p_omin off v
+    ret
+  end
+  if eq bid BID_OMRC
+    put p_omrc off v
+    ret
+  end
+  if eq bid BID_OMFB
+    put p_omfb off v
+    ret
+  end
+  if eq bid BID_IN
+    put p_in off v
+    ret
+  end
+  if eq bid BID_OUT
+    put p_out off v
+    ret
+  end
+  if eq bid BID_PATH
+    put p_path off v
+    ret
+  end
+  if eq bid BID_PATH2
+    put p_path2 off v
+    ret
+  end
+  if eq bid BID_PATH3
+    put p_path3 off v
+    ret
+  end
+  if eq bid BID_MOD
+    put p_mod off v
+    ret
+  end
+  if eq bid BID_MPATH
+    put p_mpath off v
+    ret
+  end
+  if eq bid BID_SHDIG
+    put sh_dig off v
+    ret
+  end
+  if eq bid BID_PUB
+    put p_pub off v
+    ret
+  end
+  if eq bid BID_EPUB
+    put p_exp_pub off v
+    ret
+  end
+  if eq bid BID_IRSHA
+    put ir_sha off v
+    ret
+  end
+  if eq bid BID_SEED
+    put p_seed off v
+    ret
+  end
+  put p_hash32 off v
+end
+
+fn po_reset to void
+  put p_out_len 0 ulong 0
+end
+
+fn po_c b ulong to void
+  n = get p_out_len 0
+  if lt n PR_OUT_CAP
+    put p_out n uchar b
+    put p_out_len 0 add n ulong 1
+  end
+end
+
+fn po_nl to void
+  po_c ulong 10
+end
+
+fn po_str s view uchar * to void
+  n = len s
+  for i ulong n bound 8192
+    po_c ulong get s i
+  end
+end
+
+fn po_bid_slice bid ulong off ulong n ulong to void
+  for i ulong n bound 65536
+    po_c ulong bg bid add off i
+  end
+end
+
+fn po_num v ulong to void
+  x = v
+  k = ulong 0
+  for i ulong 24
+    put p_numbuf i uchar add 48 rem x ulong 10
+    x = div x ulong 10
+    k = add k ulong 1
+    if eq x ulong 0
+      break
+    end
+  end
+  for j ulong k bound 24
+    po_c ulong get p_numbuf sub sub k j ulong 1
+  end
+end
+
+fn po_hex_nib d ulong to void
+  if lt d ulong 10
+    po_c add d ulong 48
+  else
+    po_c add d ulong 87
+  end
+end
+
+fn po_hex_byte b ulong to void
+  po_hex_nib and shr b ulong 4 ulong 15
+  po_hex_nib and b ulong 15
+end
+
+fn po_hex_bid bid ulong off ulong n ulong to void
+  for i ulong n bound 65536
+    po_hex_byte ulong bg bid add off i
+  end
+end
+
+fn po_flush_fd fd int to long
+  n = get p_out_len 0
+  sent = ulong 0
+  while lt sent n bound 2097152
+    w = write fd p_out sent sub n sent
+    if le w long 0
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  put p_out_len 0 ulong 0
+  ret long sent
+end
+
+fn po_flush_stdout to void
+  ign = po_flush_fd int 1
+end
+
+fn po_flush_stderr to void
+  ign = po_flush_fd int 2
+end
+
+fn p_put32 bid ulong off ulong v ulong to void
+  bp bid off uchar and v ulong 255
+  bp bid add off ulong 1 uchar and shr v ulong 8 ulong 255
+  bp bid add off ulong 2 uchar and shr v ulong 16 ulong 255
+  bp bid add off ulong 3 uchar and shr v ulong 24 ulong 255
+end
+
+fn p_put64 bid ulong off ulong v ulong to void
+  for i ulong 8
+    bp bid add off i uchar and shr v mul i ulong 8 ulong 255
+  end
+end
+
+fn p_get32 bid ulong off ulong to ulong
+  v = ulong 0
+  for i ulong 4
+    v = or v shl ulong bg bid add off i mul i ulong 8
+  end
+  ret v
+end
+
+fn p_get64 bid ulong off ulong to ulong
+  v = ulong 0
+  for i ulong 8
+    v = or v shl ulong bg bid add off i mul i ulong 8
+  end
+  ret v
+end
+
+fn p_sha_bid bid ulong off ulong n ulong to void
+  for i ulong n bound 4194304
+    put sh_dat i bg bid add off i
+  end
+  sh_all n
+end
+
+fn p_sha_dom dom view uchar * bid ulong off ulong n ulong to void
+  dl = len dom
+  for i ulong dl bound 64
+    put sh_dat i get dom i
+  end
+  put sh_dat dl uchar 0
+  base = add dl ulong 1
+  for i ulong n bound 4194304
+    put sh_dat add base i bg bid add off i
+  end
+  sh_all add base n
+end
+
+fn p_copy32 dbid ulong doff ulong sbid ulong soff ulong to void
+  for i ulong 32
+    bp dbid add doff i bg sbid add soff i
+  end
+end
+
+fn p_eq32 abid ulong aoff ulong bbid ulong boff ulong to bool
+  for i ulong 32
+    if ne bg abid add aoff i bg bbid add boff i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn p_is_zero bid ulong off ulong n ulong to bool
+  for i ulong n bound 1024
+    if ne bg bid add off i uchar 0
+      ret false
+    end
+  end
+  ret true
+end
+
+fn p_ed_pubkey to void
+  sd = new uchar 32 0
+  pk = new uchar 32 0
+  for i ulong 32
+    put sd i get p_seed i
+  end
+  ues_pubkey sd pk
+  for i ulong 32
+    put p_pub i get pk i
+  end
+end
+
+fn p_ed_sign ml ulong to void
+  sd = new uchar 32 0
+  mm = new uchar 65536 0
+  sg = new uchar 64 0
+  for i ulong 32
+    put sd i get p_seed i
+  end
+  for i ulong ml bound 65536
+    put mm i get p_msg i
+  end
+  ues_sign sd mm ml sg
+  for i ulong 64
+    put p_sig i get sg i
+  end
+end
+
+fn p_ed_verify ml ulong to ulong
+  pk = new uchar 32 0
+  mm = new uchar 65536 0
+  sg = new uchar 64 0
+  for i ulong 32
+    put pk i get p_pub i
+  end
+  for i ulong ml bound 65536
+    put mm i get p_msg i
+  end
+  for i ulong 64
+    put sg i get p_sig i
+  end
+  ret edverify pk mm ml sg ulong 0
+end
+
+fn p_argc to ulong
+  c = argcnt
+  if le c long 0
+    ret ulong 0
+  end
+  ret ulong c
+end
+
+fn p_get_arg idx ulong to long
+  n = argread idx p_arg 0 1023
+  if gt n long 0
+    put p_arg_len 0 ulong n
+  else
+    put p_arg_len 0 ulong 0
+  end
+  ret n
+end
+
+fn p_arg_eq s view uchar * to bool
+  n = get p_arg_len 0
+  if ne n len s
+    ret false
+  end
+  for i ulong n bound 1024
+    if ne get p_arg i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn p_copy_arg_bid dbid ulong to ulong
+  n = get p_arg_len 0
+  for i ulong n bound 1024
+    bp dbid i get p_arg i
+  end
+  ret n
+end
+
+fn p_hex_val c ulong to long
+  if and ge c ulong 48 le c ulong 57
+    ret long sub c ulong 48
+  end
+  if and ge c ulong 97 le c ulong 102
+    ret long add sub c ulong 97 ulong 10
+  end
+  if and ge c ulong 65 le c ulong 70
+    ret long add sub c ulong 65 ulong 10
+  end
+  ret long -1
+end
+
+fn p_parse_hex32 dbid ulong doff ulong to bool
+  n = get p_arg_len 0
+  if ne n ulong 64
+    ret false
+  end
+  for i ulong 32
+    hi = p_hex_val ulong get p_arg mul i ulong 2
+    lo = p_hex_val ulong get p_arg add mul i ulong 2 ulong 1
+    if or lt hi long 0 lt lo long 0
+      ret false
+    end
+    bp dbid add doff i uchar or shl ulong hi ulong 4 ulong lo
+  end
+  ret true
+end
+
+fn p_parse_u64 to ulong
+  n = get p_arg_len 0
+  put p_has 15 ulong 0
+  if eq n ulong 0
+    put p_has 15 ulong 1
+    ret ulong 0
+  end
+  if and gt n ulong 2 and eq get p_arg 0 uchar 48 or eq get p_arg 1 uchar 120 eq get p_arg 1 uchar 88
+    v = ulong 0
+    for i ulong sub n ulong 2 bound 32
+      d = p_hex_val ulong get p_arg add i ulong 2
+      if lt d long 0
+        put p_has 15 ulong 1
+        ret ulong 0
+      end
+      v = or shl v ulong 4 ulong d
+    end
+    ret v
+  end
+  v = ulong 0
+  for i ulong n bound 32
+    c = ulong get p_arg i
+    if or lt c ulong 48 gt c ulong 57
+      put p_has 15 ulong 1
+      ret ulong 0
+    end
+    v = add mul v ulong 10 sub c ulong 48
+  end
+  ret v
+end
+
+fn p_fopen_bid pbid ulong plen ulong flg int md int to long
+  if or eq plen ulong 0 gt plen ulong 1023
+    ret long -1
+  end
+  if eq pbid BID_PATH
+    ret fopen p_path 0 plen flg md
+  end
+  if eq pbid BID_PATH2
+    ret fopen p_path2 0 plen flg md
+  end
+  if eq pbid BID_PATH3
+    ret fopen p_path3 0 plen flg md
+  end
+  ret fopen p_mpath 0 plen flg md
+end
+
+fn p_read_file pbid ulong plen ulong to long
+  fd = p_fopen_bid pbid plen int 0 int 0
+  if lt fd long 0
+    ret long -1
+  end
+  tot = ulong 0
+  while lt tot PR_IN_CAP bound 4194305
+    k = read int fd p_in tot sub PR_IN_CAP tot
+    if le k long 0
+      if lt k long 0
+        cl = fclose int fd
+        ret long -1
+      end
+      break
+    end
+    tot = add tot ulong k
+  end
+  cl = fclose int fd
+  put p_in_len 0 tot
+  ret long tot
+end
+
+fn p_write_one_fd fd int sbid ulong sent ulong rem_n ulong to long
+  if eq sbid BID_OMIN
+    ret write fd p_omin sent rem_n
+  end
+  if eq sbid BID_OMRC
+    ret write fd p_omrc sent rem_n
+  end
+  if eq sbid BID_OMFB
+    ret write fd p_omfb sent rem_n
+  end
+  if eq sbid BID_IN
+    ret write fd p_in sent rem_n
+  end
+  if eq sbid BID_OUT
+    ret write fd p_out sent rem_n
+  end
+  if eq sbid BID_SEED
+    ret write fd p_seed sent rem_n
+  end
+  ret write fd p_pub sent rem_n
+end
+
+fn p_write_bid pbid ulong plen ulong sbid ulong n ulong to long
+  fd = p_fopen_bid pbid plen int 577 int get p_u64 15
+  if lt fd long 0
+    ret long -1
+  end
+  sent = ulong 0
+  while lt sent n bound 4194305
+    w = p_write_one_fd int fd sbid sent sub n sent
+    if le w long 0
+      cl = fclose int fd
+      ret long -1
+    end
+    sent = add sent ulong w
+  end
+  fs = fsync int fd
+  cl = fclose int fd
+  if lt fs long 0
+    ret long -1
+  end
+  ret long sent
+end
+
+fn p_write_file pbid ulong plen ulong sbid ulong n ulong to long
+  put p_u64 15 ulong 420
+  ret p_write_bid pbid plen sbid n
+end
+
+fn p_write_secret pbid ulong plen ulong sbid ulong n ulong to long
+  put p_u64 15 ulong 384
+  ret p_write_bid pbid plen sbid n
+end
+
+fn p_read_exact pbid ulong plen ulong dbid ulong need ulong to bool
+  r = p_read_file pbid plen
+  if ne r long need
+    ret false
+  end
+  for i ulong need bound 1024
+    bp dbid i get p_in i
+  end
+  ret true
+end

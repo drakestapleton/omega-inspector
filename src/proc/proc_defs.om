@@ -1,0 +1,260 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/proc/proc_defs.om -- Constants, texts, and global arenas for omega-proc (2126 pure-OM-2 process engine).
+
+const PR_OK               ulong 0
+const PR_ERR_USAGE        ulong 2
+const PR_ERR_IO           ulong 3
+const PR_ERR_IR           ulong 4
+const PR_ERR_TAMPER       ulong 61
+const PR_ERR_SIG          ulong 62
+const PR_ERR_MUTANT       ulong 63
+const PR_ERR_LEAN         ulong 64
+const PR_ERR_BUDGET       ulong 65
+
+const OMIN_LEN            ulong 256
+const OMRC_LEN            ulong 512
+const OMFB_LEN            ulong 256
+
+const PR_IN_CAP           ulong 4194304
+const PR_OUT_CAP          ulong 2097152
+
+const IR_MAX_TYPES        ulong 4096
+const IR_MAX_GLOBS        ulong 4096
+const IR_MAX_FNS          ulong 512
+const IR_MAX_BLKS         ulong 8192
+const IR_MAX_BPARAMS      ulong 32768
+const IR_MAX_OPS          ulong 65536
+const IR_MAX_OPNDS        ulong 262144
+const IR_MAX_FPARAMS      ulong 8192
+
+const MUT_CLASS_PRED      ulong 1
+const MUT_CLASS_CONST     ulong 2
+const MUT_CLASS_ARITH     ulong 4
+const MUT_CLASS_BRANCH    ulong 8
+const MUT_CLASS_GUARD     ulong 16
+
+const BID_OMIN            ulong 0
+const BID_OMRC            ulong 1
+const BID_OMFB            ulong 2
+const BID_IN              ulong 3
+const BID_OUT             ulong 4
+const BID_PATH            ulong 5
+const BID_PATH2           ulong 6
+const BID_PATH3           ulong 7
+const BID_MOD             ulong 8
+const BID_MPATH           ulong 9
+const BID_SHDIG           ulong 10
+const BID_PUB             ulong 11
+const BID_EPUB            ulong 12
+const BID_IRSHA           ulong 13
+const BID_SEED            ulong 14
+const BID_HASH32          ulong 15
+
+text pt_urandom     "/dev/urandom"
+text pt_omin_magic  "OMIN01"
+text pt_omrc_magic  "OMRC01"
+text pt_omfb_magic  "OMFB01"
+text pt_omin_seal   "OMIN01_SEAL_V1"
+text pt_omrc_seal   "OMRC01_SEAL_V1"
+text pt_omrc_sig    "OMRC01_SIG_V1"
+text pt_omfb_sig    "OMFB01_SIG_V1"
+
+text pt_oir_magic   "OSC1IR"
+text pt_oir_tag1    "omega.ng.ir.v1"
+text pt_oir_tag2    "omega.ng.ir.v2"
+
+text pt_cmd_keygen  "keygen"
+text pt_cmd_sha256  "sha256"
+text pt_cmd_eomin   "emit-omin"
+text pt_cmd_vomin   "verify-omin"
+text pt_cmd_eomrc   "emit-omrc"
+text pt_cmd_vomrc   "verify-omrc"
+text pt_cmd_eomfb   "emit-omfb"
+text pt_cmd_vomfb   "verify-omfb"
+text pt_cmd_ircan   "ir-canon"
+text pt_cmd_irlift  "ir-lift"
+text pt_cmd_irmut   "ir-mutate"
+text pt_cmd_self    "self-test"
+text pt_cmd_help    "help"
+text pt_cmd_hflag   "--help"
+
+text pt_fl_cap      "--cap-mask"
+text pt_fl_parent   "--parent"
+text pt_fl_oracle   "--oracle"
+text pt_fl_leaninv  "--lean-inv"
+text pt_fl_mutmask  "--mutant-mask"
+text pt_fl_minbps   "--min-bps"
+text pt_fl_maxp99   "--max-p99-us"
+text pt_fl_maxrss   "--max-rss-kib"
+text pt_fl_maxfd    "--max-fd-delta"
+text pt_fl_maxxid   "--max-xid-delta"
+text pt_fl_minmut   "--min-mutants"
+text pt_fl_seed     "--seed"
+text pt_fl_pub      "--pubkey"
+text pt_fl_intent   "--intent"
+text pt_fl_ominh    "--omin-sha"
+text pt_fl_omirh    "--omir-sha"
+text pt_fl_omh      "--om-sha"
+text pt_fl_comph    "--compiler-sha"
+text pt_fl_binh     "--bin-sha"
+text pt_fl_leanh    "--lean-sha"
+text pt_fl_cloneh   "--clone-sha"
+text pt_fl_sorry    "--sorry"
+text pt_fl_axioms   "--axioms"
+text pt_fl_mgen     "--mut-gen"
+text pt_fl_mkill    "--mut-kill"
+text pt_fl_mhit     "--mut-hit"
+text pt_fl_bps      "--bps"
+text pt_fl_p99      "--p99-us"
+text pt_fl_rss      "--rss-kib"
+text pt_fl_fdd      "--fd-delta"
+text pt_fl_xidd     "--xid-delta"
+text pt_fl_flags    "--flags"
+text pt_fl_op       "--op"
+text pt_fl_res      "--resource"
+text pt_fl_pid      "--pid"
+text pt_fl_seq      "--seq"
+text pt_fl_ttl      "--ttl-ns"
+text pt_fl_prev     "--prev"
+text pt_fl_ref      "--ref"
+text pt_fl_temp     "--temp-mc"
+text pt_fl_tag      "--holder-tag"
+text pt_fl_mod      "--module"
+text pt_fl_fn       "--fn"
+text pt_fl_mask     "--mask"
+
+text pt_usage "usage: omega-proc <keygen|sha256|emit-omin|verify-omin|emit-omrc|verify-omrc|emit-omfb|verify-omfb|ir-canon|ir-lift|ir-mutate|self-test> ...\n"
+text pt_ok_key      "KEYGEN_OK pub="
+text pt_ok_omin     "OMIN01_PASS sha256="
+text pt_ok_omrc     "OMRC01_PASS sha256="
+text pt_ok_omfb     "OMFB01_PASS sha256="
+text pt_ok_self     "OMEGA_PROC_SELFTEST_PASS checks=16 controls=12\n"
+text pt_fail_self   "OMEGA_PROC_SELFTEST_FAIL step="
+text pt_err_pre     "OMEGA_PROC_FAIL rc="
+text pt_canon_1     "OMIR_CANON sha256="
+text pt_canon_2     " version="
+text pt_canon_3     " types="
+text pt_canon_4     " globals="
+text pt_canon_5     " fns="
+text pt_canon_6     " blocks="
+text pt_canon_7     " ops="
+
+text pt_ir_rows "1 const 0 1 0 0 1\n2 select 0 0 3 0 1\n10 add 0 0 2 0 1\n11 sub 0 0 2 0 1\n12 mul 0 0 2 0 1\n13 div 0 0 2 0 1\n14 rem 0 0 2 0 1\n15 neg 0 0 1 0 1\n16 and 0 0 2 0 1\n17 or 0 0 2 0 1\n18 xor 0 0 2 0 1\n19 not 0 0 1 0 1\n20 shl 0 0 2 0 1\n21 shr 0 0 2 0 1\n22 rotl 0 0 2 0 1\n23 rotr 0 0 2 0 1\n24 min 0 0 2 0 1\n25 max 0 0 2 0 1\n26 fsqrt 0 0 1 0 1\n27 fabs 0 0 1 0 1\n28 fmath 0 1 1 0 1\n30 eq 0 0 2 0 1\n31 ne 0 0 2 0 1\n32 lt 0 0 2 0 1\n33 le 0 0 2 0 1\n34 gt 0 0 2 0 1\n35 ge 0 0 2 0 1\n36 conv 0 1 1 0 1\n37 bitcast 0 0 1 0 1\n40 gpu.id 0 1 0 0 1\n41 shared 0 0 0 0 1\n42 load 2 0 2 0 1\n43 store 1 0 3 0 0\n44 sync 1 0 0 0 0\n45 shfl 0 1 2 0 1\n46 fma 0 0 3 0 1\n47 atom 1 1 3 0 1\n48 atomcas 1 1 4 0 1\n50 alloca 1 0 0 0 1\n51 fill 1 0 2 0 0\n52 gaddr 0 1 0 0 1\n53 len 0 0 1 0 1\n54 slice 2 0 3 0 1\n55 fload 2 1 1 0 1\n56 fstore 1 1 2 0 0\n57 fref 0 1 1 0 1\n58 vload 2 0 2 0 1\n59 vstore 1 0 3 0 0\n60 br 3 0 1 1 0\n61 cbr 3 0 3 0 0\n62 ret 3 0 0 0 0\n63 retv 3 0 1 0 0\n64 call 1 0 1 1 2\n65 trap 3 1 0 0 0\n66 exit 3 0 1 0 0\n67 launch 1 0 4 1 0\n70 chk.add 1 1 2 0 0\n71 chk.sub 1 1 2 0 0\n72 chk.mul 1 1 2 0 0\n73 chk.neg 1 1 1 0 0\n74 chk.divz 1 1 1 0 0\n75 chk.divovf 1 1 2 0 0\n76 chk.shl 1 1 2 0 0\n77 chk.shift 1 1 1 0 0\n78 chk.conv 1 1 1 0 3\n79 chk.bounds 1 1 3 0 0\n80 chk.slice 1 1 3 0 0\n81 chk.fuel 1 1 2 0 0\n82 chk.true 1 1 1 0 0\n90 fact.true 0 1 1 0 0\n91 fact.range 0 1 3 0 0\n92 fact.inbounds 0 1 3 0 0\n93 fact.slice 0 1 3 0 0\n100 vsplat 0 0 1 0 1\n101 vextract 0 1 1 0 1\n102 vinsert 0 1 2 0 1\n103 vreduce 0 1 1 0 1\n104 mmald 2 1 4 0 1\n105 mmast 1 1 5 0 0\n106 mma 0 1 3 0 1\n110 host 1 1 0 1 2\n111 pool.grow 1 1 1 0 1\n112 pool.len 2 1 0 0 1\n113 pool.load 2 1 1 0 1\n114 pool.store 1 1 2 0 0\n115 pool.read 1 1 3 0 1\n116 pool.write 1 1 3 0 1\n"
+
+text pt_ln_hdr1 "-- Mechanically lifted from canonical OSC1IR binary by omega-proc (Pure Seeded OM-2).\n-- Zero sorry, zero native_decide, standard Lean 4 core axioms only.\n\nnamespace "
+text pt_ln_hdr2 "\n\ndef omirSha256 : String := \""
+text pt_ln_hdr3 "\"\ndef omirVersion : Nat := "
+text pt_ln_hdr4 "\ndef omirNumGlobals : Nat := "
+text pt_ln_hdr5 "\ndef omirNumFuncs : Nat := "
+text pt_ln_rt "\n\nstructure State where\n  mem : Nat -> Nat -> UInt64\n  trapped : Nat := 0\n\ndef State.load (s : State) (g idx : Nat) : UInt64 := s.mem g idx\n\ndef State.store (s : State) (g idx : Nat) (v : UInt64) : State :=\n  { s with mem := fun g' i' => if g' = g ∧ i' = idx then v else s.mem g' i' }\n\ndef State.trap (s : State) (code : Nat) : State :=\n  { s with trapped := code }\n\ndef envSet (e : Nat -> UInt64) (k : Nat) (v : UInt64) : Nat -> UInt64 :=\n  fun i => if i = k then v else e i\n\ndef b2u (b : Bool) : UInt64 := if b then 1 else 0\ndef u2b (v : UInt64) : Bool := v != 0\ndef umin (a b : UInt64) : UInt64 := if a < b then a else b\ndef umax (a b : UInt64) : UInt64 := if a > b then a else b\ndef udiv (a b : UInt64) : UInt64 := if b = 0 then 0 else a / b\ndef urem (a b : UInt64) : UInt64 := if b = 0 then 0 else a % b\n\ndef globLen (g : Nat) : Nat :=\n  match g with\n"
+text pt_ln_gl_end "  | _ => 0\n\n"
+text pt_ln_ns_end "\nend "
+
+text pt_mut_pfx "MUTANT "
+text pt_mut_c   " class="
+text pt_mut_f   " fn="
+text pt_mut_b   " blk="
+text pt_mut_o   " off="
+text pt_mut_p   " file="
+text pt_mut_ext ".oir"
+text pt_def_mod "OmirLifted"
+
+global p_in        uchar 4194304
+global p_in_len    ulong 1
+global p_out       uchar 2097152
+global p_out_len   ulong 1
+
+global p_omin      uchar 256
+global p_omrc      uchar 512
+global p_omfb      uchar 256
+
+global p_seed      uchar 32
+global p_pub       uchar 32
+global p_exp_pub   uchar 32
+global p_sig       uchar 64
+global p_msg       uchar 65536
+global p_hash32    uchar 32
+global p_hash32b   uchar 32
+global p_hex64     uchar 64
+
+global p_arg       uchar 1024
+global p_arg_len   ulong 1
+global p_arg2      uchar 1024
+global p_arg2_len  ulong 1
+global p_path      uchar 1024
+global p_path_len  ulong 1
+global p_path2     uchar 1024
+global p_path2_len ulong 1
+global p_path3     uchar 1024
+global p_path3_len ulong 1
+global p_mod       uchar 128
+global p_mod_len   ulong 1
+global p_mpath     uchar 1024
+global p_mpath_len ulong 1
+global p_numbuf    uchar 32
+
+note Flag flags/scalars for emit-omin / emit-omrc / emit-omfb / verify-omrc / ir-mutate
+note p_has: 0=seed 1=pub 2=intent 3=fn_filter 4=mask_set
+global p_has       ulong 16
+global p_u64       ulong 32
+
+note OSC1IR row table
+global r_ok        uchar 256
+global r_tk        uchar 256
+global r_imm       uchar 256
+global r_fix       uchar 256
+global r_var       uchar 256
+global r_ty        uchar 256
+global r_pos       ulong 1
+
+note OSC1IR parsed module state
+note ir_m: 0=pos 1=len 2=ver 3=ntypes 4=nglobs 5=nfuncs 6=tot_blks 7=tot_ops 8=tot_bparams 9=tot_opnds 10=tot_fparams
+global ir_m        ulong 16
+global ir_sha      uchar 32
+
+note Type table (indices 32..32+ntypes-1 stored at k=t-32)
+global ir_tkind    uchar 4096
+global ir_telem    uint 4096
+global ir_tcnt     uint 4096
+global ir_tsize    ulong 4096
+
+note Globals table (0..nglobs-1)
+global ir_gtype    uint 4096
+global ir_gcls     uchar 4096
+global ir_glen     ulong 4096
+
+note Functions table (0..nfuncs-1)
+global ir_fkind    uchar 512
+global ir_fflags   uchar 512
+global ir_fnp      uint 512
+global ir_fp0      uint 512
+global ir_fres     uint 512
+global ir_fb0      uint 512
+global ir_fnb      uint 512
+
+global ir_fpt      uint 8192
+
+note Blocks table (0..tot_blks-1)
+global ir_bp0      uint 8192
+global ir_bnp      uint 8192
+global ir_bv0      uint 8192
+global ir_bo0      uint 8192
+global ir_bno      uint 8192
+
+global ir_bpt      uint 32768
+
+note Ops table (0..tot_ops-1)
+global ir_oop      uchar 65536
+global ir_oty      uint 65536
+global ir_ooff     uint 65536
+global ir_oimoff   uint 65536
+global ir_oimm     ulong 65536
+global ir_oa0      uint 65536
+global ir_ona      uint 65536
+global ir_oaoff    uint 65536
+global ir_odef0    uint 65536
+global ir_ondef    uchar 65536
+global ir_obid     uint 65536
+
+global ir_opnd     uint 262144
+global ir_val_defb uint 131072

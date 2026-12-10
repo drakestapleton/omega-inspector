@@ -1,0 +1,70 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/proc/proc_main.om -- CLI entry point for omega-proc (Pure Seeded OM-2).
+
+fn pr_dispatch to ulong
+  if lt p_argc ulong 2
+    po_reset
+    po_str pt_usage
+    po_flush_stderr
+    ret PR_ERR_USAGE
+  end
+  ign = p_get_arg ulong 1
+  if or p_arg_eq pt_cmd_help p_arg_eq pt_cmd_hflag
+    po_reset
+    po_str pt_usage
+    po_flush_stdout
+    ret PR_OK
+  end
+  if p_arg_eq pt_cmd_keygen
+    ret cp_cmd_keygen
+  end
+  if p_arg_eq pt_cmd_sha256
+    ret cp_cmd_sha256
+  end
+  if p_arg_eq pt_cmd_eomin
+    ret cp_cmd_emit_omin
+  end
+  if p_arg_eq pt_cmd_vomin
+    ret cp_cmd_verify_omin
+  end
+  if p_arg_eq pt_cmd_eomrc
+    ret cp_cmd_emit_omrc
+  end
+  if p_arg_eq pt_cmd_vomrc
+    ret cp_cmd_verify_omrc
+  end
+  if p_arg_eq pt_cmd_eomfb
+    ret cp_cmd_emit_omfb
+  end
+  if p_arg_eq pt_cmd_vomfb
+    ret cp_cmd_verify_omfb
+  end
+  if p_arg_eq pt_cmd_ircan
+    ret ir_cmd_canon
+  end
+  if p_arg_eq pt_cmd_irlift
+    ret ir_cmd_lift
+  end
+  if p_arg_eq pt_cmd_irmut
+    ret ir_cmd_mutate
+  end
+  if p_arg_eq pt_cmd_self
+    ret cp_cmd_selftest
+  end
+  po_reset
+  po_str pt_usage
+  po_flush_stderr
+  ret PR_ERR_USAGE
+end
+
+fn main to int
+  rc = pr_dispatch
+  if ne rc PR_OK
+    po_reset
+    po_str pt_err_pre
+    po_num rc
+    po_nl
+    po_flush_stderr
+  end
+  ret int rc
+end
