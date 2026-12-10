@@ -1,12 +1,18 @@
-# `omega-inspector`
+# `omega-inspector` — Fail-Closed Epistemic Gatekeeper (`OMSC01`)
 
-**Find the exact root cause of a distributed bug, retry storm, scheduler bottleneck, or broken `.om` call graph—and walk away with a 672-byte tamper-proof receipt—using a single `< 200 KiB` zero-dependency binary.**
+**The fail-closed epistemic gatekeeper for an AlphaZero-style deterministic self-play habitat on bare silicon: audits 672-byte `OMSC01` proof capsules, runs static `.om` hazard scanning, and computes exact minimax poset bisection in a single `< 200 KiB` pure seeded `OM-2` binary.**
 
-## What This Unlocks For You
+## Machine-Native Epistemic Gatekeeper
 
-Debugging distributed systems usually feels like trying to reconstruct a multi-car pileup using watches that are all set to different times. You grep gigabytes of logs, guess whether two services failed together or just hit a shared CPU spike, and pick the next bisect step by gut feel.
+In a closed-loop compounding system where autonomous agents write code, run silicon experiments, and emit formal receipts without human babysitting, every artifact must clear a deterministic, fail-closed gatekeeper before it can compound. `omega-inspector` replaces log guesswork and manual review with seven exact mathematical engines compiled into one zero-dependency native binary (`198,928` bytes on Apple Silicon macOS; `170,380` bytes static ELF on Linux AArch64—zero C, zero `gcc`, zero `libc` runtime on Linux, zero Python, zero `node_modules`).
 
-`omega-inspector` replaces guesswork with seven exact mathematical engines compiled into one tiny native binary (`198,928` bytes on Apple Silicon macOS; `170,380` bytes static ELF on Linux AArch64—zero C, zero `gcc`, zero `libc` runtime on Linux, zero Python, zero `node_modules`). Point it at **any** plain-text log (`JSONL`, HTTP logs, `TSV`, `DIMACS CNF`), any `.om` source file, or native Omega wire telemetry (`OMTR01`, `.omch6`, `OMINSP01`) and it auto-detects the format, separates true per-request coupling from shared load spikes without relying on synchronized clocks, plans the optimal bisect probe without falling into the greedy Shannon-entropy trap, and seals the verdict in a 672-byte `OMSC01` proof capsule (where flipping even 1 bit fails verification with exit code `61`).
+Point `omega-inspector` at any `.om` source file, native Omega wire telemetry (`OMTR01`, `.omch6`, `OMINSP01`), or plain-text trace (`JSONL`, HTTP logs, `TSV`, `DIMACS CNF`): it statically rejects `.om` register-pressure, Zeon retry-trap, and grammar hazards before compilation, separates true causal coupling from shared load spikes without synchronized clocks, computes optimal minimax poset bisect plans without falling into the greedy Shannon-entropy trap, and seals every verdict in a 672-byte `OMSC01` proof capsule (where flipping even 1 bit fails closed with exit code `61`).
+
+### Non-Negotiable Epistemic Floor
+
+- **Lean 4:** `0 sorry`, `0 native_decide`, `-DwarningAsError=true`, standard core axioms only (`[propext, Classical.choice, Quot.sound]`), plus `4/4` refuted broken-model negative controls.
+- **Mutation & Tamper Kills:** 1-bit `OMSC01` capsule tamper (`rc=61`), bad wire MAC, Shannon-trap refusal, and unapproved mutation refusal are mandatory load-bearing gates.
+- **Multi-Node Parity & Honest Boundaries:** 3-node bit-exact `672 B` `.omp` parity across Apple Silicon, DGX Spark, and Pi 5 (`b36e1dd5...`), zero kernel Xid delta on passive host audits, and explicit `NOT_RUN` labeling wherever GPU compute is not exercised.
 
 ### Quick Examples
 
