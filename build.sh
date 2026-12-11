@@ -230,6 +230,7 @@ om2"
         "$ROOT/src/proc/proc_io.om" \
         "$ROOT/src/proc/proc_capsules.om" \
         "$ROOT/src/proc/proc_ir.om" \
+        "$ROOT/src/proc/osc1ir_evolve.om" \
         "$ROOT/src/proc/proc_main.om"
   } > "$tmp_src"
   set +e

@@ -74,6 +74,7 @@ text pt_cmd_vomfb   "verify-omfb"
 text pt_cmd_ircan   "ir-canon"
 text pt_cmd_irlift  "ir-lift"
 text pt_cmd_irmut   "ir-mutate"
+text pt_cmd_irev    "ir-evolve"
 text pt_cmd_self    "self-test"
 text pt_cmd_help    "help"
 text pt_cmd_hflag   "--help"
@@ -123,7 +124,13 @@ text pt_fl_mod      "--module"
 text pt_fl_fn       "--fn"
 text pt_fl_mask     "--mask"
 
-text pt_usage "usage: omega-proc <keygen|sha256|emit-omin|verify-omin|emit-omrc|verify-omrc|emit-omfb|verify-omfb|ir-canon|ir-lift|ir-mutate|self-test> ...\n"
+text pt_usage "usage: omega-proc <keygen|sha256|emit-omin|verify-omin|emit-omrc|verify-omrc|emit-omfb|verify-omfb|ir-canon|ir-lift|ir-mutate|ir-evolve|self-test> ...\n"
+text pt_ev_ok1      "OSC1IR_EVOLVE_OK ops="
+text pt_ev_ok2      " rewrites="
+text pt_ev_ok3      " cost_before="
+text pt_ev_ok4      " cost_after="
+text pt_ev_ok5      " sha_before="
+text pt_ev_ok6      " sha_after="
 text pt_ok_key      "KEYGEN_OK pub="
 text pt_ok_omin     "OMIN01_PASS sha256="
 text pt_ok_omrc     "OMRC01_PASS sha256="
@@ -258,3 +265,6 @@ global ir_obid     uint 65536
 
 global ir_opnd     uint 262144
 global ir_val_defb uint 131072
+global ev_def_oi   uint 65536
+global ev_uses     uint 65536
+global ev_sha_pre  uchar 32

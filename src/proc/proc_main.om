@@ -48,6 +48,9 @@ fn pr_dispatch to ulong
   if p_arg_eq pt_cmd_irmut
     ret ir_cmd_mutate
   end
+  if p_arg_eq pt_cmd_irev
+    ret ir_cmd_evolve
+  end
   if p_arg_eq pt_cmd_self
     ret cp_cmd_selftest
   end

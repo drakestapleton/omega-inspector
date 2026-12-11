@@ -1,0 +1,323 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note src/proc/osc1ir_evolve.om -- Pure Seeded OM-2 Direct Binary OSC1IR Basic-Block Superoptimizer.
+note Mutates raw canonical OSC1IR binary ops directly (zero English text in inner loop!) under
+note strict weighted cycle-cost reduction:
+note   - mul(x, const 2)   -> add(x, x)             (4 -> 1 cycles)
+note   - mul(x, const 1)   -> or(x, x)              (4 -> 1 cycles)
+note   - mul(x, const 0)   -> xor(x, x)             (4 -> 1 cycles)
+note   - mul(x, const 2^k) -> shl(x, const k)       (4 -> 1 cycles, unique-use const)
+note   - udiv(x, const 2^k)-> shr(x, const k)       (12 -> 1 cycles, u64 unique-use const)
+note   - urem(x, const 2^k)-> and(x, const 2^k - 1) (12 -> 1 cycles, u64 unique-use const)
+note Fails closed (rc=65 PR_ERR_BUDGET) if zero improving rewrites exist (cost_after >= cost_before).
+
+fn ev_op_cost op ulong to ulong
+  if eq op ulong 12
+    ret ulong 4
+  end
+  if or eq op ulong 13 eq op ulong 14
+    ret ulong 12
+  end
+  ret ulong 1
+end
+
+fn ev_pow2_log v ulong to ulong
+  if lt v ulong 2
+    ret ulong 255
+  end
+  if ne and v sub v ulong 1 ulong 0
+    ret ulong 255
+  end
+  x = v
+  k = ulong 0
+  while gt x ulong 1 bound 64
+    x = shr x ulong 1
+    k = add k ulong 1
+  end
+  ret k
+end
+
+fn ev_module_cost to ulong
+  tot = ulong 0
+  nops = get ir_m 7
+  for oi ulong nops bound 65536
+    op = ulong get ir_oop oi
+    tot = add tot ev_op_cost op
+  end
+  ret tot
+end
+
+fn ev_put_u32_in off ulong v ulong to void
+  for i ulong 4 bound 4
+    put p_in add off i uchar and shr v mul i ulong 8 ulong 255
+  end
+end
+
+fn ev_put_u64_in off ulong v ulong to void
+  for i ulong 8 bound 8
+    put p_in add off i uchar and shr v mul i ulong 8 ulong 255
+  end
+end
+
+fn ev_op_max_vid oi ulong cur ulong to ulong
+  m = cur
+  if ne get ir_ondef oi uchar 0
+    vid = ulong get ir_odef0 oi
+    if and lt vid ulong 65536 gt vid m
+      m = vid
+    end
+  end
+  a0 = ulong get ir_oa0 oi
+  na = ulong get ir_ona oi
+  for s ulong na bound 256
+    av = ulong get ir_opnd add a0 s
+    if and lt av ulong 65536 gt av m
+      m = av
+    end
+  end
+  ret m
+end
+
+fn ev_op_rec_uses oi ulong to void
+  if ne get ir_ondef oi uchar 0
+    vid = ulong get ir_odef0 oi
+    if lt vid ulong 65536
+      put ev_def_oi vid uint oi
+    end
+  end
+  if ne ulong get ir_oop oi ulong 74
+    a0 = ulong get ir_oa0 oi
+    na = ulong get ir_ona oi
+    for s ulong na bound 256
+      av = ulong get ir_opnd add a0 s
+      if lt av ulong 65536
+        put ev_uses av uint add ulong get ev_uses av ulong 1
+      end
+    end
+  end
+end
+
+fn ev_index_fn f ulong to void
+  b0 = ulong get ir_fb0 f
+  nb = ulong get ir_fnb f
+  maxv = ulong 0
+  for bj ulong nb bound 8192
+    bid = add b0 bj
+    o0 = ulong get ir_bo0 bid
+    no = ulong get ir_bno bid
+    for oj ulong no bound 65536
+      maxv = ev_op_max_vid add o0 oj maxv
+    end
+  end
+  lim = add maxv ulong 1
+  if gt lim ulong 65536
+    lim = ulong 65536
+  end
+  for v ulong lim bound 65536
+    put ev_def_oi v uint 0xffffffff
+    put ev_uses v uint 0
+  end
+  for bj ulong nb bound 8192
+    bid = add b0 bj
+    o0 = ulong get ir_bo0 bid
+    no = ulong get ir_bno bid
+    for oj ulong no bound 65536
+      ev_op_rec_uses add o0 oj
+    end
+  end
+end
+
+fn ev_is_u64_const vid ulong to ulong
+  if ge vid ulong 65536
+    ret ulong 0
+  end
+  coi = ulong get ev_def_oi vid
+  if eq coi ulong 0xffffffff
+    ret ulong 0
+  end
+  if ne ulong get ir_oop coi ulong 1
+    ret ulong 0
+  end
+  if ne ulong get ir_oty coi ulong 5
+    ret ulong 0
+  end
+  ret ulong 1
+end
+
+fn ev_try_mul oi ulong a0 ulong v0 ulong v1 ulong to ulong
+  aoff = ulong get ir_oaoff oi
+  ooff = ulong get ir_ooff oi
+  xvid = v0
+  cvid = v1
+  swapped = ulong 0
+  if eq ev_is_u64_const v1 ulong 0
+    if eq ev_is_u64_const v0 ulong 0
+      ret ulong 0
+    end
+    xvid = v1
+    cvid = v0
+    swapped = ulong 1
+  end
+  coi = ulong get ev_def_oi cvid
+  cval = get ir_oimm coi
+  if eq cval ulong 0
+    put p_in ooff uchar 18
+    put ir_oop oi uchar 18
+    ev_put_u32_in aoff xvid
+    ev_put_u32_in add aoff ulong 4 xvid
+    put ir_opnd a0 uint xvid
+    put ir_opnd add a0 ulong 1 uint xvid
+    ret ulong 1
+  end
+  if eq cval ulong 1
+    put p_in ooff uchar 17
+    put ir_oop oi uchar 17
+    ev_put_u32_in aoff xvid
+    ev_put_u32_in add aoff ulong 4 xvid
+    put ir_opnd a0 uint xvid
+    put ir_opnd add a0 ulong 1 uint xvid
+    ret ulong 1
+  end
+  lg = ev_pow2_log cval
+  if and lt lg ulong 64 eq ulong get ev_uses cvid ulong 1
+    put p_in ooff uchar 20
+    put ir_oop oi uchar 20
+    if ne swapped ulong 0
+      ev_put_u32_in aoff xvid
+      ev_put_u32_in add aoff ulong 4 cvid
+      put ir_opnd a0 uint xvid
+      put ir_opnd add a0 ulong 1 uint cvid
+    end
+    ev_put_u64_in ulong get ir_oimoff coi lg
+    put ir_oimm coi lg
+    ret ulong 1
+  end
+  if eq cval ulong 2
+    put p_in ooff uchar 10
+    put ir_oop oi uchar 10
+    ev_put_u32_in aoff xvid
+    ev_put_u32_in add aoff ulong 4 xvid
+    put ir_opnd a0 uint xvid
+    put ir_opnd add a0 ulong 1 uint xvid
+    ret ulong 1
+  end
+  ret ulong 0
+end
+
+fn ev_try_divrem oi ulong op ulong v1 ulong to ulong
+  if eq ev_is_u64_const v1 ulong 0
+    ret ulong 0
+  end
+  if ne ulong get ev_uses v1 ulong 1
+    ret ulong 0
+  end
+  coi = ulong get ev_def_oi v1
+  cval = get ir_oimm coi
+  lg = ev_pow2_log cval
+  if ge lg ulong 64
+    ret ulong 0
+  end
+  ooff = ulong get ir_ooff oi
+  imoff = ulong get ir_oimoff coi
+  if eq op ulong 13
+    put p_in ooff uchar 21
+    put ir_oop oi uchar 21
+    ev_put_u64_in imoff lg
+    put ir_oimm coi lg
+    ret ulong 1
+  end
+  if eq op ulong 14
+    mask = sub cval ulong 1
+    put p_in ooff uchar 16
+    put ir_oop oi uchar 16
+    ev_put_u64_in imoff mask
+    put ir_oimm coi mask
+    ret ulong 1
+  end
+  ret ulong 0
+end
+
+fn ev_evolve_fn f ulong to ulong
+  ev_index_fn f
+  rw = ulong 0
+  b0 = ulong get ir_fb0 f
+  nb = ulong get ir_fnb f
+  for bj ulong nb bound 8192
+    bid = add b0 bj
+    o0 = ulong get ir_bo0 bid
+    no = ulong get ir_bno bid
+    for oj ulong no bound 65536
+      oi = add o0 oj
+      op = ulong get ir_oop oi
+      ty = ulong get ir_oty oi
+      na = ulong get ir_ona oi
+      if and eq ty ulong 5 eq na ulong 2
+        a0 = ulong get ir_oa0 oi
+        v0 = ulong get ir_opnd a0
+        v1 = ulong get ir_opnd add a0 ulong 1
+        if eq op ulong 12
+          rw = add rw ev_try_mul oi a0 v0 v1
+        end
+        if or eq op ulong 13 eq op ulong 14
+          rw = add rw ev_try_divrem oi op v1
+        end
+      end
+    end
+  end
+  ret rw
+end
+
+fn ir_cmd_evolve to ulong
+  if lt p_argc ulong 4
+    ret PR_ERR_USAGE
+  end
+  if lt p_get_arg ulong 2 long 0
+    ret PR_ERR_USAGE
+  end
+  p1l = p_copy_arg_bid BID_PATH
+  if lt p_read_file BID_PATH p1l long 0
+    ret PR_ERR_IO
+  end
+  if lt p_get_arg ulong 3 long 0
+    ret PR_ERR_USAGE
+  end
+  p2l = p_copy_arg_bid BID_PATH2
+  if not ir_parse_module
+    ret PR_ERR_IR
+  end
+  p_sha_bid BID_IN ulong 0 get p_in_len 0
+  for i ulong 32 bound 32
+    put ev_sha_pre i get sh_dig i
+  end
+  c_pre = ev_module_cost
+  rw_tot = ulong 0
+  nf = get ir_m 5
+  for f ulong nf bound 512
+    rw_tot = add rw_tot ev_evolve_fn f
+  end
+  c_post = ev_module_cost
+  if or eq rw_tot ulong 0 ge c_post c_pre
+    ret PR_ERR_BUDGET
+  end
+  p_sha_bid BID_IN ulong 0 get p_in_len 0
+  if lt p_write_file BID_PATH2 p2l BID_IN get p_in_len 0 long 0
+    ret PR_ERR_IO
+  end
+  po_reset
+  po_str pt_ev_ok1
+  po_num get ir_m 7
+  po_str pt_ev_ok2
+  po_num rw_tot
+  po_str pt_ev_ok3
+  po_num c_pre
+  po_str pt_ev_ok4
+  po_num c_post
+  po_str pt_ev_ok5
+  for i ulong 32 bound 32
+    po_hex_byte ulong get ev_sha_pre i
+  end
+  po_str pt_ev_ok6
+  po_hex_bid BID_SHDIG ulong 0 ulong 32
+  po_nl
+  po_flush_stdout
+  ret PR_OK
+end

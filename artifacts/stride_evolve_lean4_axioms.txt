@@ -1,0 +1,2 @@
+'StrideEvolveProof.evolved_bit_exact_equiv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StrideEvolveProof.neg_ctrl_wrong_shift_not_equiv' depends on axioms: [propext]
