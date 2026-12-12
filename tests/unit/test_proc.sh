@@ -177,6 +177,146 @@ EOF
   [ "$valid" -ge 4 ] || { echo "FAIL: too few valid mutants ($valid)" >&2; exit 1; }
   [ "$killed" -eq "$valid" ] || { echo "FAIL: $killed/$valid killed" >&2; exit 1; }
   echo "PASS proc/osc1ir_mutant_collider ($killed/$valid killed = 100%)"
+
+  # 5. OSC1IR v2 (version=10) contract lifting + pure_mem theorem + fail-closed negative controls
+  cat > "$TMP/v2_pure.om" <<'EOF'
+om2
+@pure
+@exact
+@hard_deadline 250
+@power 15000
+fn leaf_add a ulong b ulong to ulong
+  ret add a b
+end
+
+@pure
+@tol 4
+@deadline 500
+fn chain_pure x ulong to ulong
+  r = leaf_add x ulong 7
+  ret add r x
+end
+
+fn main to int
+  v = chain_pure ulong 5
+  if ne v ulong 17
+    ret 1
+  end
+  ret 0
+end
+EOF
+  { printf '@ng front-ir\n'; cat "$TMP/v2_pure.om"; } | "$NG" > "$TMP/v2_pure.oir"
+  "$NGCHECK" < "$TMP/v2_pure.oir" >/dev/null
+  "$PROC" ir-canon "$TMP/v2_pure.oir" | grep -q "version=10 "
+  "$PROC" ir-lift "$TMP/v2_pure.oir" "$TMP/V2PureLifted.lean" --module V2PureLifted >/dev/null
+  cat >> "$TMP/V2PureLifted.lean" <<'EOF'
+
+namespace V2PureLifted
+theorem v2_contracts_exact :
+    fn_0_pure = true ∧ fn_0_precisionTier = 1 ∧ fn_0_hardDeadline = true ∧
+    fn_0_errBound = 0 ∧ fn_0_deadlineUs = 250 ∧ fn_0_powerMw = 15000 ∧
+    fn_1_pure = true ∧ fn_1_precisionTier = 2 ∧ fn_1_hardDeadline = false ∧
+    fn_1_errBound = 4 ∧ fn_1_deadlineUs = 500 ∧ fn_1_powerMw = 0 ∧
+    fn_2_pure = false := by
+  decide
+
+#print axioms v2_contracts_exact
+#print axioms fn_0_pure_mem
+#print axioms fn_1_pure_mem
+end V2PureLifted
+EOF
+  "$LEAN" -DwarningAsError=true "$TMP/V2PureLifted.lean" > "$TMP/v2_lean.out" 2>&1
+  if grep -Eq "sorryAx|Lean.ofReduceBool|Lean.trustCompiler" "$TMP/v2_lean.out"; then
+    cat "$TMP/v2_lean.out" >&2
+    echo "FAIL: forbidden Lean axiom in v2 test" >&2
+    exit 1
+  fi
+
+  # Negative control 5a: NONCANONICAL v2 contract byte tamper (flip precision_tier=1 & err_bound!=0) -> rc=4
+  python3 -c '
+import sys, struct
+d = bytearray(open(sys.argv[1], "rb").read())
+idx = d.index(b"\x01\x01\x01\x00") # fn_0 contract: pur=1, prc=1, hd=1, rsv=0
+d[idx + 4] = 9 # non-zero err_bound with precision_tier=1 -> NONCANONICAL
+open(sys.argv[2], "wb").write(d)
+' "$TMP/v2_pure.oir" "$TMP/v2_bad_contract.oir"
+  set +e; "$PROC" ir-canon "$TMP/v2_bad_contract.oir" >/dev/null 2>&1; rc=$?; set -e
+  [ "$rc" -eq 4 ] || { echo "FAIL v2 bad contract rc=$rc" >&2; exit 1; }
+
+  # Negative control 5b: forged @pure on function with store (global write) -> rc=4
+  cat > "$TMP/v2_impure.om" <<'EOF'
+om2
+global g ulong 1
+@power 100
+fn bump x ulong to ulong
+  put g 0 x
+  ret get g 0
+end
+fn main to int
+  ret int bump ulong 1
+end
+EOF
+  { printf '@ng front-ir\n'; cat "$TMP/v2_impure.om"; } | "$NG" > "$TMP/v2_impure.oir"
+  "$NGCHECK" < "$TMP/v2_impure.oir" >/dev/null
+  python3 -c '
+import sys
+d = bytearray(open(sys.argv[1], "rb").read())
+idx = d.index(b"\x00\x00\x00\x00" + (0).to_bytes(8,"little") + (0).to_bytes(8,"little") + (100).to_bytes(8,"little"))
+d[idx] = 1 # forge purity_flag=1 on mutating function
+open(sys.argv[2], "wb").write(d)
+' "$TMP/v2_impure.oir" "$TMP/v2_forged_pure.oir"
+  set +e; "$PROC" ir-canon "$TMP/v2_forged_pure.oir" >/dev/null 2>&1; rc=$?; set -e
+  [ "$rc" -eq 4 ] || { echo "FAIL v2 forged @pure rc=$rc" >&2; exit 1; }
+
+  # Negative control 5c: unhandled opcodes in ir-lift (host=110, alloca=50) fail closed (rc=4, zero output file)
+  cat > "$TMP/unsup_host.om" <<'EOF'
+om2
+fn main to int
+  p = getpid
+  ret int p
+end
+EOF
+  { printf '@ng front-ir\n'; cat "$TMP/unsup_host.om"; } | "$NG" > "$TMP/unsup_host.oir"
+  "$NGCHECK" < "$TMP/unsup_host.oir" >/dev/null
+  rm -f "$TMP/UnsupHost.lean"
+  set +e; "$PROC" ir-lift "$TMP/unsup_host.oir" "$TMP/UnsupHost.lean" 2>"$TMP/unsup.err"; rc=$?; set -e
+  [ "$rc" -eq 4 ] || { echo "FAIL unsup host ir-lift rc=$rc" >&2; exit 1; }
+  grep -q "IR_LIFT_UNSUPPORTED op=110" "$TMP/unsup.err" || { echo "FAIL missing host unsup diagnostic" >&2; exit 1; }
+  [ ! -e "$TMP/UnsupHost.lean" ] || { echo "FAIL incomplete lean written on host unsup error" >&2; exit 1; }
+
+  cat > "$TMP/unsup_alloca.om" <<'EOF'
+om2
+fn main to int
+  p = new uchar 8 0
+  ret int get p 0
+end
+EOF
+  { printf '@ng front-ir\n'; cat "$TMP/unsup_alloca.om"; } | "$NG" > "$TMP/unsup_alloca.oir"
+  "$NGCHECK" < "$TMP/unsup_alloca.oir" >/dev/null
+  rm -f "$TMP/UnsupAlloca.lean"
+  set +e; "$PROC" ir-lift "$TMP/unsup_alloca.oir" "$TMP/UnsupAlloca.lean" 2>"$TMP/unsup2.err"; rc=$?; set -e
+  [ "$rc" -eq 4 ] || { echo "FAIL unsup alloca ir-lift rc=$rc" >&2; exit 1; }
+  grep -q "IR_LIFT_UNSUPPORTED op=50" "$TMP/unsup2.err" || { echo "FAIL missing alloca unsup diagnostic" >&2; exit 1; }
+  [ ! -e "$TMP/UnsupAlloca.lean" ] || { echo "FAIL incomplete lean written on alloca unsup error" >&2; exit 1; }
+
+  # Also test pure unhandled opcode (fsqrt=26 in lf_emit_pure_op) via valid ngcheck module
+  python3 -c '
+import sys, struct
+hdr = b"OSC1IR\x00\x09omega.ng.ir.v1\x00\x00"
+types = struct.pack("<I", 0)
+globs = struct.pack("<I", 0)
+fns = struct.pack("<I", 2)
+fn0 = struct.pack("<BBIIII", 0, 0, 1, 14, 14, 1) + struct.pack("<II", 0, 2) + struct.pack("<BII", 26, 14, 1) + struct.pack("<BIII", 63, 0, 0, 2)
+fn1 = struct.pack("<BBIII", 2, 0, 0, 8, 1) + struct.pack("<II", 0, 2) + struct.pack("<BIQ", 1, 8, 0) + struct.pack("<BIII", 63, 0, 0, 1)
+open(sys.argv[1], "wb").write(hdr + types + globs + fns + fn0 + fn1)
+' "$TMP/unsup_pure26.oir"
+  "$NGCHECK" < "$TMP/unsup_pure26.oir" >/dev/null
+  rm -f "$TMP/UnsupPure.lean"
+  set +e; "$PROC" ir-lift "$TMP/unsup_pure26.oir" "$TMP/UnsupPure.lean" 2>"$TMP/unsup3.err"; rc=$?; set -e
+  [ "$rc" -eq 4 ] || { echo "FAIL unsup pure26 ir-lift rc=$rc" >&2; exit 1; }
+  grep -q "IR_LIFT_UNSUPPORTED op=26" "$TMP/unsup3.err" || { echo "FAIL missing pure26 unsup diagnostic" >&2; exit 1; }
+  [ ! -e "$TMP/UnsupPure.lean" ] || { echo "FAIL incomplete lean written on pure26 unsup error" >&2; exit 1; }
+  echo "PASS proc/osc1ir_v2_contracts_and_failclosed_lift"
 fi
 
 echo "ALL OMEGA-PROC STAGE 1 TESTS PASS"

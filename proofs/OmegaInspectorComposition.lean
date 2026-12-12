@@ -69,6 +69,15 @@ def goldilocksP : Nat := 18446744069414584321
 /-- Binary size ceiling (200 KiB = 204,800 bytes). -/
 def binaryBudgetBytes : Nat := 204800
 
+/-- Exact canonical 672-byte `OMSC01` wire constants from `src/core/capsule.om`. -/
+def omsc01HdrBytes : Nat := 32
+def omsc01NumStages : Nat := 10
+def omsc01StageFrameBytes : Nat := 64
+def omsc01TotalBytes : Nat := 672
+
+def omsc01StageOffset (i : Nat) : Nat :=
+  omsc01HdrBytes + i * omsc01StageFrameBytes
+
 /-- Exact `G_5*` poset linear extension counts from Paper #17 (`e(G_5*) = 16`):
     both `{0, 2}` and `{1, 4}` yield exact `(8, 8)` splits (1.0 bit Shannon entropy),
     yet `{0, 2}` achieves minimax depth `4` while the greedy `{1, 4}` trap requires depth `5`. -/
@@ -96,9 +105,23 @@ theorem binaries_under_200kib :
     198928 < binaryBudgetBytes ∧ 170380 < binaryBudgetBytes := by
   decide
 
-/-- Theorem 4: Exact 672-byte `OMSC01` capsule decomposition (`64` hdr + `128` claim + `416` witness + `64` trailer = `672`). -/
+/-- Theorem 4: Exact 672-byte `OMSC01` wire decomposition (`32` B header + `10` x `64` B stage frames = `672` B, from `capsule.om`). -/
 theorem omsc01_layout_exact :
-    64 + 128 + 416 + 64 = 672 := by
+    omsc01HdrBytes + omsc01NumStages * omsc01StageFrameBytes = omsc01TotalBytes ∧
+    omsc01StageOffset 9 + omsc01StageFrameBytes = omsc01TotalBytes := by
+  decide
+
+/-- Theorem 4b: Stage frame slots in `OMSC01` are strictly disjoint and ordered. -/
+theorem omsc01_stages_disjoint (i j : Nat) (h : i < j) :
+    omsc01StageOffset i + omsc01StageFrameBytes ≤ omsc01StageOffset j := by
+  unfold omsc01StageOffset omsc01HdrBytes omsc01StageFrameBytes
+  have hle : i + 1 ≤ j := h
+  have hmul : (i + 1) * 64 ≤ j * 64 := Nat.mul_le_mul_right 64 hle
+  omega
+
+/-- Negative Control 0: Conflicting 64-byte header claim is rejected against canonical `32` B header. -/
+theorem neg_control_wrong_header_len_rejected :
+    omsc01HdrBytes ≠ 64 := by
   decide
 
 /-- Theorem 5: Cristian skew interval consistency iff `c - d <= b - a` (in integer offset arithmetic). -/
@@ -201,6 +224,8 @@ theorem neg_control_unapproved_mutation_rejected :
 #print axioms g5_one_third_two_thirds_exact
 #print axioms binaries_under_200kib
 #print axioms omsc01_layout_exact
+#print axioms omsc01_stages_disjoint
+#print axioms neg_control_wrong_header_len_rejected
 #print axioms cristian_skew_consistent_iff
 #print axioms skew_conflict_witness
 #print axioms pipeline_composition_sound

@@ -139,6 +139,8 @@ om2"
   else
     if [ -n "${OMC:-}" ]; then
       omc_bin="$OMC"
+    elif [ -x "$HOME/omega-mv/seed/out/omc" ]; then
+      omc_bin="$HOME/omega-mv/seed/out/omc"
     elif [ -x "$HOME/canon/omega-mv/seed/out/omc" ]; then
       omc_bin="$HOME/canon/omega-mv/seed/out/omc"
     else
