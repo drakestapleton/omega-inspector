@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/hud_html.om -- Embedded pure HTML/CSS/JS HUD and HTTP/1.1 router.
 
 text t_h_200   "HTTP/1.1 200 OK"

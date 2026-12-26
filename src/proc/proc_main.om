@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/proc/proc_main.om -- CLI entry point for omega-proc (Pure Seeded OM-2).
 
 fn pr_dispatch to ulong

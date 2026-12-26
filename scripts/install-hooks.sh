@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # install-hooks.sh -- Install omega-inspector pre-commit hook into local git repos.
 # Usage: sh scripts/install-hooks.sh [repo_dir ...]
 set -eu

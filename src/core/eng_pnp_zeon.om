@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/eng_pnp_zeon.om -- Paper #18 (Witt ghosts, cumulants, Zeon retry, 2-SAT, P10, CNF, .om scan).
 
 fn pz_mobius_transform n_vars ulong to void

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/eng_bell_mrmoe.om -- Paper #12 (Bell compression/shuffle) & Paper #15 (MR-MoE & .omch6).
 
 fn bm_pm_next lane ulong to ulong

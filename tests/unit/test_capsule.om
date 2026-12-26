@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note tests/unit/test_capsule.om -- Pure-OM-2 unit test for 672-byte OMSC01 capsule & rc=61..66.
 
 fn main to int

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/os/os_linux.om -- Pure Linux AArch64 OS shim (omc static ELF).
 
 text t_self_exe  "/proc/self/exe"

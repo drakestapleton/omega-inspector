@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/defs.om -- Shared constants, global arenas, wire offsets, and texts.
 note Compiled first after target/om2 header; zero fn declarations allowed here.
 

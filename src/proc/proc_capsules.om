@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/proc/proc_capsules.om -- Pure-OM-2 encoders, fail-closed verifiers, and negative-control self-tests for OMIN01, OMRC01, and OMFB01.
 
 fn cp_read_urandom32 to bool

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # omega-inspector-hook.sh -- Fast pure-OM-2 pre-commit & repo audit gate.
 #
 # Modes:

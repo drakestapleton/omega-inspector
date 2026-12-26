@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/capsule.om -- Canonical 672-byte Goldilocks F_p OMSC01 builder and fail-closed verifier.
 
 fn cap_frame_hash_at off ulong to ulong

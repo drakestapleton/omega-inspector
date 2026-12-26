@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/proc/osc1ir_evolve.om -- Pure Seeded OM-2 Direct Binary OSC1IR Basic-Block Superoptimizer.
 note Mutates raw canonical OSC1IR binary ops directly (zero English text in inner loop!) under
 note strict weighted cycle-cost reduction:

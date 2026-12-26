@@ -89,4 +89,4 @@ install -m 755 build/omega-inspector-linux-arm64 ~/.local/bin/omega-inspector
 
 ## License & Trade Names
 
-Licensed under **Apache-2.0 WITH LLVM-exception** (see [LICENSE](LICENSE)). Trade-name reservations are listed in [NOTICE](NOTICE).
+Licensed under the **MIT License** (see [LICENSE](LICENSE)). Trade-name reservations are listed in [NOTICE](NOTICE).

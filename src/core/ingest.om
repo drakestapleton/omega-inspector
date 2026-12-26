@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/ingest.om -- Dual-world auto-detecting magic-header router and OMINSP01 framing.
 
 fn insp_mac is_gen ulong off ulong n ulong to ulong

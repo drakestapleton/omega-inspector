@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/codec.om -- LE serialization, output/JSON emitters, FNV-1a, smix64, tr_mix64, Goldilocks F_p.
 
 fn oflush to void

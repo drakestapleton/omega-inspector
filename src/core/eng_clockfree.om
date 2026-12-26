@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/eng_clockfree.om -- Paper #11 (20-op ctrl, WPL 4 collisions, DAG/skew) & Paper #13 (Layers & MDL).
 
 fn cf_fail to void

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/eng_trace_hall.om -- Papers #14 & #16 (OMTR01, k=16 derangement, DROP join, op-14, Hall-cut, MDC, TSV).
 
 fn tr_validate_wire off ulong n ulong to ulong

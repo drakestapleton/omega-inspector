@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/proc/proc_io.om -- Global-safe buffer I/O, formatting, hex/decimal parsing, CLI args, SHA-256, and Ed25519 wrappers.
 
 fn bg bid ulong off ulong to uchar

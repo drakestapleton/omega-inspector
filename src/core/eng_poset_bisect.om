@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/eng_poset_bisect.om -- Paper #17 (1/3-2/3 Narayana, A006455, Fredman P5*, G5* trap, bisect planner).
 
 fn pb_check_2c_gen a ulong b ulong fpack ulong gpack ulong exp_e ulong exp_b ulong to ulong

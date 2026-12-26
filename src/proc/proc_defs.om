@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/proc/proc_defs.om -- Constants, texts, and global arenas for omega-proc (2126 pure-OM-2 process engine).
 
 const PR_OK               ulong 0

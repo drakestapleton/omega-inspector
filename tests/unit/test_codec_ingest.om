@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note tests/unit/test_codec_ingest.om -- Pure-OM-2 unit test for codec & ingest router.
 
 text t_ut_notecol "note: test comment\n1 2 0\n"

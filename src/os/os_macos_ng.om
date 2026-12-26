@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/os/os_macos_ng.om -- Pure target macos (@ng a64 macho) OS & loopback socket shim.
 
 global ng_rg      uchar 128

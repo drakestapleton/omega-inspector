@@ -18,7 +18,7 @@ run_tier1_for_target() {
 
   e2e_assert_sha256_eq "F1_T2_${target}_license_sha256" \
     "$repo/LICENSE" \
-    "c4cdd93ac70fe25b664c71dff5380032ad3d6b0b4474c43ad4d0edf7c7881fb2"
+    "610fb442aefb71c9272d5b4b2cf484107e033c31d0c9fb7607cb2ec59e97f6cb"
 
   local notice_ok=1
   local mark

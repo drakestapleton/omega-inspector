@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/core/app.om -- Unified CLI arg parser, dual-world dispatch, bisect manifest, and binary/JSON stdio.
 
 fn app_emit_nth tbl view uchar * idx ulong to void

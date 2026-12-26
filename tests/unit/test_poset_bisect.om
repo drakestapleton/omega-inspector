@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note tests/unit/test_poset_bisect.om -- Pure-OM-2 unit test for Paper #17 Poset Bisect engine.
 
 fn main to int

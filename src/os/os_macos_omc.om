@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note src/os/os_macos_omc.om -- Pure target a64macos OS shim (14 allowed host words only).
 
 fn os_argc to ulong
