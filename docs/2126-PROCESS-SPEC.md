@@ -5,7 +5,7 @@ This specification defines the exact binary wire layouts, `OSC1IR` reuse boundar
 ## 1. Architecture & Honest System Boundaries
 
 1. **Zero-English Control, Verification, Lease, and Landing Planes:**
-   All internal state transitions across intent specification (`OMIN01`), proof receipts (`OMRC01`), capability leases and telemetry (`OMFB01`), lowered IR verification/mutation (`OSC1IR`), and autonomous store landing (`interplane-land 2`) use fixed little-endian binary frames and cryptographic digests.
+   All internal state transitions across intent specification (`OMIN01`), proof receipts (`OMRC01`), capability leases and telemetry (`OMFB01`), lowered IR verification/mutation (`OSC1IR`), and autonomous store landing (signed landing record v2) use fixed little-endian binary frames and cryptographic digests.
 2. **Thin Edge Codecs for Human & LLM Boundaries:**
    - Local synthesis (`BCG-TR` on Spark GB10 `qwen3.6-35b-a3b-w4-mtp`) and frontier MCP harnesses sit behind a thin edge codec translating `OMIN01` + oracle diagnostics into model-native tokens/prompts and lowering candidate `.om` units into `OSC1IR` via `@ng front-ir`.
    - Public READMEs, papers, and release kits remain human-readable artifacts checked by `omega-receipt-lint` (until all Markdown/HTTP/HES/STARK checks are ported to pure `.om` with verified parity).
@@ -98,11 +98,11 @@ Verifier exit codes: `0` PASS, `61` tamper/malformed/reserved-nonzero, `62` Ed25
 
 ---
 
-## 3. Two-Tier Autonomous Landing (`interplane-land 2`)
+## 3. Two-Tier Autonomous Landing (signed landing record v2)
 
-- Existing `interplane-land 1` records (`receipt` + `verdict` digests) remain verifiable forever for chain backward compatibility.
-- New `interplane-land 2` records retire `VERDICT_FILE` and carry `omrc01 <64-hex-sha256>` + `omin01 <64-hex-sha256>` directly.
-- Before accepting any `interplane-land 2` landing by a granted Spark engine subkey, `ipl` enforces:
+- Existing signed landing record v1 records (`receipt` + `verdict` digests) remain verifiable forever for chain backward compatibility.
+- New signed landing record v2 records retire `VERDICT_FILE` and carry `omrc01 <64-hex-sha256>` + `omin01 <64-hex-sha256>` directly.
+- Before accepting any signed landing record v2 landing by a granted Spark engine subkey, `ipl` enforces:
   1. Valid active non-revoked `GRANT` signed by the root owner key (Mac owner key via `ssh -A`) covering the branch with `until > now + 120s`.
   2. Strict `OMRC01` binary verification (`sorry_count = 0`, `axiom_mask <= 7`, `mutants_killed == mutants_generated >= 1`, valid Ed25519 signature matching the granted engine subkey, and `OMIN01` physical budget compliance).
 - Root actions (`init`, `grant`, `revoke`, `successor`, `mend`) and `/srv/aien-keep` Harness Lock updates remain strictly gated on the owner's Mac key / explicit same-session operator authorization.
