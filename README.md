@@ -60,13 +60,6 @@ install -m 755 build/omega-inspector ~/.local/bin/omega-inspector
 codesign -s - -f ~/.local/bin/omega-inspector
 ```
 
-Or via the Interplane Homebrew tap (`drakestapleton/omega`):
-
-```sh
-brew tap drakestapleton/omega https://interplane.io/drakestapleton/homebrew-omega.git
-brew install omega-inspector
-```
-
 ### Linux AArch64 (DGX Spark / Raspberry Pi 5)
 
 ```sh
